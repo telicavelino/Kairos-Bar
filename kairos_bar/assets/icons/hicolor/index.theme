@@ -1,0 +1,10 @@
+[Icon Theme]
+Name=Kairos Bar local icons
+Comment=Local Lucide SVG icons for Kairos Bar
+Directories=scalable/actions
+
+[scalable/actions]
+Size=24
+Type=Scalable
+MinSize=16
+MaxSize=64

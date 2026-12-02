@@ -1,0 +1,34 @@
+Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
+Upstream-Name: Kairos-Bar
+Source: Project source tree
+
+Files: *
+Copyright: Avelino Cuenhe Télica
+License: GPL-3.0-or-later
+ The project owner identifies Avelino Cuenhe Télica as the holder of the
+ original Kairos-Bar code. The project is distributed under the GNU General
+ Public License, version 3 or (at your option) any later version. The complete
+ license text is installed in /usr/share/doc/kairos-bar/LICENSE.
+
+Files: kairos_bar/core/_vendor/pestinha/*
+Copyright: The individual legal holder of the neural module is not confirmed; see THIRD_PARTY_NOTICES.md.
+License: GPL-3.0-or-later
+ The source project is published from the GitHub account mille-okws. That
+ account is recorded only as the identified publishing account, not as the
+ Kairos-Bar maintainer, project owner, or a confirmed legal copyright holder.
+ The individual legal holder of the vendored module remains unconfirmed. See
+ /usr/share/doc/kairos-bar/THIRD_PARTY_NOTICES.md.
+
+Files: kairos_bar/assets/icons/*
+Copyright: Lucide Icons and Contributors; Cole Bemis for Feather-derived icons
+License: ISC and MIT
+ The complete upstream license notices are preserved in
+ /usr/share/kairos-bar/icons/LICENSE and the attribution is in
+ /usr/share/kairos-bar/icons/ATTRIBUTION.md.
+
+Files: kairos_bar/data/holy_touch/almeida_1911.sqlite
+Copyright: Public-domain historical text; source edition identified in ATTRIBUTION.md
+License: public-domain
+ The bundled database contains the historical Almeida (1911) edition. Its
+ provenance, integrity hashes and public-domain assessment are documented in
+ /usr/share/kairos-bar/holy-touch/ATTRIBUTION.md.

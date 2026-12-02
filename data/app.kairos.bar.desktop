@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Kairos Bar
+Comment=Barra de produtividade para o ambiente de trabalho
+Exec=kairos-bar
+Icon=app.kairos.bar
+Terminal=false
+Categories=Utility;GTK;
+StartupWMClass=KairosBar

@@ -1,0 +1,36 @@
+[build-system]
+requires = ["setuptools>=77.0.3"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "kairos-bar"
+version = "0.1.0"
+description = "A GTK productivity bar for Linux desktops"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = ["numpy>=1.24"]
+license = "GPL-3.0-or-later"
+license-files = ["LICENSE", "THIRD_PARTY_NOTICES.md"]
+
+[project.scripts]
+kairos-bar = "kairos_bar.core.application:main"
+
+[tool.setuptools.packages.find]
+include = ["kairos_bar", "kairos_bar.core*", "kairos_bar.interface*"]
+exclude = ["kairos_bar.tests_fase3*"]
+namespaces = false
+
+[tool.setuptools.package-data]
+"kairos_bar" = [
+  "assets/icons/LICENSE",
+  "assets/icons/ATTRIBUTION.md",
+  "assets/icons/hicolor/index.theme",
+  "assets/icons/hicolor/scalable/actions/*.svg",
+  "data/holy_touch/almeida_1911.sqlite",
+  "data/holy_touch/ATTRIBUTION.md",
+]
+"kairos_bar.interface" = ["styles/*.css"]
+
+[tool.setuptools.data-files]
+"share/applications" = ["data/app.kairos.bar.desktop"]
+"share/icons/hicolor/scalable/apps" = ["assets/app.kairos.bar.svg"]

@@ -1,0 +1,623 @@
+"""Local productivity tools for Kairos-Bar phase 4."""
+
+from __future__ import annotations
+
+import ast
+import colorsys
+import hashlib
+import logging
+import math
+import os
+import threading
+import uuid
+from datetime import datetime, timedelta
+from pathlib import Path
+from typing import Callable
+
+import gi
+
+gi.require_version("Gtk", "4.0")
+from gi.repository import Gio, GLib, Gtk
+
+LOGGER = logging.getLogger(__name__)
+
+
+def build_productivity_module(module: str, settings):
+    if module == "reminders":
+        return _build_reminders(settings), None
+    if module == "launcher":
+        return _build_launcher()
+    return _build_tools()
+
+
+def _section(title: str):
+    box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+    box.add_css_class("popover-content")
+    box.set_size_request(300, -1)
+    heading = Gtk.Label(label=title)
+    heading.set_xalign(0)
+    heading.add_css_class("popover-heading")
+    box.append(heading)
+    return box
+
+
+def _item_due_at(item: dict) -> datetime | None:
+    """Read new schedules and migrate old calendar dates to 09:00 locally."""
+    value = item.get("due_at")
+    if not value and item.get("date"):
+        value = f"{item['date']}T09:00"
+    try:
+        due_at = datetime.fromisoformat(str(value))
+    except (TypeError, ValueError):
+        return None
+    return due_at.astimezone() if due_at.tzinfo is None else due_at
+
+
+def _build_reminders(settings):
+    root = _section("Notificações agendadas")
+    root.add_css_class("tools-panel")
+    root.set_spacing(6)
+
+    message = Gtk.Entry()
+    message.set_placeholder_text("Texto da notificação")
+    root.append(message)
+
+    due_at = (datetime.now().astimezone() + timedelta(minutes=5)).replace(
+        second=0, microsecond=0
+    )
+    sched_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+    schedule = Gtk.Entry()
+    schedule.set_text(due_at.strftime("%Y-%m-%d %H:%M"))
+    schedule.set_placeholder_text("AAAA-MM-DD HH:MM")
+    schedule.set_tooltip_text("Data e hora local da notificação")
+    schedule.set_hexpand(True)
+    add = Gtk.Button.new_with_label("Agendar")
+    sched_row.append(schedule)
+    sched_row.append(add)
+    root.append(sched_row)
+
+    status = Gtk.Label(label="A notificação aparece na data e hora escolhidas.")
+    status.set_xalign(0)
+    status.set_wrap(True)
+    status.add_css_class("popover-note")
+    root.append(status)
+
+    scrolled = Gtk.ScrolledWindow()
+    scrolled.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+    scrolled.set_propagate_natural_height(True)
+    scrolled.set_max_content_height(170)
+    rows = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+    scrolled.set_child(rows)
+    root.append(scrolled)
+
+    def delete_item(index):
+        items = list(settings.get("productivity_items", []))
+        if 0 <= index < len(items):
+            removed = items.pop(index)
+            settings.set("productivity_items", items)
+            due = _item_due_at(removed)
+            key = removed.get("id") or (
+                f"{due.isoformat(timespec='minutes')}:{removed.get('text', '')}"
+                if due else ""
+            )
+            sent = [value for value in settings.get("notified_reminders", []) if value != key]
+            settings.set("notified_reminders", sent)
+            refresh()
+
+    def refresh():
+        child = rows.get_first_child()
+        while child:
+            nxt = child.get_next_sibling()
+            rows.remove(child)
+            child = nxt
+        items = settings.get("productivity_items", [])
+        scheduled = [
+            (index, item, _item_due_at(item))
+            for index, item in enumerate(items)
+            if isinstance(item, dict)
+            and item.get("kind") in {"reminder", "event"}
+            and _item_due_at(item) is not None
+        ]
+        scheduled.sort(key=lambda record: record[2])
+        for index, item, due in scheduled:
+            row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+            row.add_css_class("reminder-row")
+            row.set_valign(Gtk.Align.CENTER)
+
+            text_col = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=1)
+            text_col.set_hexpand(True)
+            time_lbl = Gtk.Label(label=due.strftime("%d/%m · %H:%M"))
+            time_lbl.set_xalign(0)
+            time_lbl.add_css_class("reminder-time-badge")
+            msg_lbl = Gtk.Label(label=str(item.get("text", "")))
+            msg_lbl.set_xalign(0)
+            msg_lbl.set_wrap(True)
+            text_col.append(time_lbl)
+            text_col.append(msg_lbl)
+            row.append(text_col)
+
+            remove = Gtk.Button.new_from_icon_name("trash-2-symbolic")
+            remove.set_focus_on_click(False)
+            remove.add_css_class("clipboard-icon-btn")
+            remove.add_css_class("clipboard-delete-btn")
+            remove.set_tooltip_text("Cancelar notificação")
+            remove.connect("clicked", lambda _b, i=index: delete_item(i))
+            row.append(remove)
+            rows.append(row)
+        if rows.get_first_child() is None:
+            empty = Gtk.Label(label="Nenhuma notificação agendada")
+            empty.set_xalign(0.5)
+            empty.add_css_class("popover-note")
+            empty.add_css_class("tools-result-box")
+            rows.append(empty)
+
+    def add_item(_button):
+        text = message.get_text().strip()
+        try:
+            scheduled_at = datetime.strptime(
+                schedule.get_text().strip(), "%Y-%m-%d %H:%M"
+            ).astimezone()
+        except ValueError:
+            schedule.add_css_class("invalid-color")
+            status.set_text("Usa o formato AAAA-MM-DD HH:MM para a data e hora.")
+            return
+        schedule.remove_css_class("invalid-color")
+        if not text:
+            status.set_text("Escreve o texto da notificação.")
+            message.grab_focus()
+            return
+        if scheduled_at <= datetime.now().astimezone():
+            status.set_text("Escolhe uma data e hora futuras.")
+            schedule.grab_focus()
+            return
+        items = list(settings.get("productivity_items", []))
+        items.append({
+            "id": uuid.uuid4().hex,
+            "kind": "reminder",
+            "due_at": scheduled_at.isoformat(timespec="minutes"),
+            "text": text,
+        })
+        settings.set("productivity_items", items)
+        message.set_text("")
+        status.set_text("Notificação agendada.")
+        refresh()
+
+    add.connect("clicked", add_item)
+    message.connect("activate", add_item)
+    schedule.connect("changed", lambda entry: entry.remove_css_class("invalid-color"))
+    refresh()
+    return root
+
+
+def notify_due_reminders(
+    settings,
+    application,
+    *,
+    on_due: Callable[[dict], None] | None = None,
+):
+    """Send each scheduled reminder once when its local due time arrives."""
+    now = datetime.now().astimezone()
+    sent = set(settings.get("notified_reminders", []))
+    changed = False
+    for item in settings.get("productivity_items", []):
+        if not isinstance(item, dict) or item.get("kind") not in {"reminder", "event"}:
+            continue
+        due = _item_due_at(item)
+        if due is None or due > now:
+            continue
+        text = str(item.get("text", ""))
+        key = item.get("id") or f"{due.isoformat(timespec='minutes')}:{text}"
+        legacy_key = f"{item.get('date')}:{text}" if item.get("date") else ""
+        if key in sent or legacy_key in sent:
+            continue
+        notification = Gio.Notification.new("Kairos Bar · Lembrete")
+        notification.set_body(text)
+        notification_id = hashlib.sha256(str(key).encode("utf-8")).hexdigest()[:16]
+        delivered = application.send_notification(
+            f"kairos-reminder-{notification_id}", notification
+        )
+        if delivered is False:
+            LOGGER.debug(
+                "Reminder %s remains pending because notifications are unavailable",
+                key,
+            )
+            continue
+        sent.add(key)
+        changed = True
+        if on_due is not None:
+            try:
+                on_due({
+                    "id": str(key),
+                    "kind": item.get("kind", "reminder"),
+                    "text": text,
+                    "due_at": due.isoformat(timespec="minutes"),
+                    "source": "productivity_reminders",
+                })
+            except Exception:
+                LOGGER.exception("Could not enqueue personal reminder for Kai")
+    if changed:
+        settings.set("notified_reminders", sorted(sent))
+    return GLib.SOURCE_CONTINUE
+
+
+def _build_launcher():
+    root = _section("Iniciador rápido")
+    query = Gtk.SearchEntry()
+    query.set_placeholder_text("Aplicações, ficheiros e pastas")
+    root.append(query)
+    scrolled = Gtk.ScrolledWindow()
+    scrolled.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+    scrolled.set_min_content_height(180)
+    listing = Gtk.ListBox()
+    listing.add_css_class("launcher-results")
+    scrolled.set_child(listing)
+    root.append(scrolled)
+    apps = Gio.AppInfo.get_all()
+    home = Path.home()
+    state = {"id": 0, "debounce": 0, "alive": True, "cancel": None}
+
+    def launch(_row, app):
+        try:
+            app.launch([], None)
+        except GLib.Error:
+            pass
+
+    def launch_path(_row, path):
+        try:
+            Gio.AppInfo.launch_default_for_uri(path.as_uri(), None)
+        except GLib.Error:
+            pass
+
+    def search(_entry):
+        needle = query.get_text().strip().casefold()
+        state["id"] += 1
+        token = state["id"]
+        if state["cancel"] is not None:
+            state["cancel"].set()
+            state["cancel"] = None
+        if state["debounce"]:
+            GLib.source_remove(state["debounce"])
+            state["debounce"] = 0
+        while listing.get_first_child():
+            listing.remove(listing.get_first_child())
+        if not needle:
+            return
+        matches = []
+        for app in apps:
+            name = app.get_display_name() or ""
+            if needle in name.casefold() and app.should_show():
+                matches.append((name, app, None))
+        cancel = threading.Event()
+        state["cancel"] = cancel
+
+        def walk_files(search_text, stop):
+            found = []
+            try:
+                for base, dirs, files in os.walk(home):
+                    if stop.is_set():
+                        break
+                    depth = Path(base).relative_to(home).parts
+                    if len(depth) >= 4:
+                        dirs[:] = []
+                    dirs[:] = [d for d in dirs if not d.startswith(".") and d != "node_modules"]
+                    for name in [*dirs, *files]:
+                        if search_text in name.casefold():
+                            found.append(Path(base) / name)
+                            if len(found) >= 40:
+                                return found
+            except OSError:
+                pass
+            return found
+        def render_files(found):
+            if not state["alive"] or token != state["id"]:
+                return GLib.SOURCE_REMOVE
+            for path in found:
+                matches.append((path.name, None, path))
+            for name, app, path in matches[:40]:
+                row = Gtk.ListBoxRow()
+                label = Gtk.Label(label=name)
+                label.set_xalign(0)
+                label.set_margin_start(8)
+                label.set_margin_top(5)
+                label.set_margin_bottom(5)
+                row.set_child(label)
+                if app is not None:
+                    row.connect("activate", launch, app)
+                elif path is not None:
+                    row.connect("activate", launch_path, path)
+                listing.append(row)
+            return GLib.SOURCE_REMOVE
+
+        def begin_search():
+            state["debounce"] = 0
+            if not state["alive"] or token != state["id"]:
+                return GLib.SOURCE_REMOVE
+            future = _LAUNCHER_POOL.submit(walk_files, needle, cancel)
+
+            def finished(result):
+                try:
+                    found = result.result()
+                except Exception:
+                    found = []
+                GLib.idle_add(render_files, found)
+
+            future.add_done_callback(finished)
+            return GLib.SOURCE_REMOVE
+
+        state["debounce"] = GLib.timeout_add(180, begin_search)
+
+    query.connect("search-changed", search)
+    def cleanup():
+        state["alive"] = False
+        state["id"] += 1
+        if state["debounce"]:
+            GLib.source_remove(state["debounce"])
+            state["debounce"] = 0
+        if state["cancel"] is not None:
+            state["cancel"].set()
+
+    return root, cleanup
+
+
+_LAUNCHER_POOL = __import__("concurrent.futures").futures.ThreadPoolExecutor(max_workers=2)
+
+
+def _safe_calculate(expression: str):
+    if len(expression) > 160:
+        raise ValueError("Expressão demasiado longa")
+    allowed = (ast.Expression, ast.BinOp, ast.UnaryOp, ast.Constant, ast.Add, ast.Sub, ast.Mult, ast.Div, ast.FloorDiv, ast.Mod, ast.Pow, ast.USub, ast.UAdd, ast.Load)
+    tree = ast.parse(expression, mode="eval")
+    if any(not isinstance(node, allowed) for node in ast.walk(tree)):
+        raise ValueError("Expressão não suportada")
+    if any(
+        isinstance(node, ast.BinOp)
+        and isinstance(node.op, ast.Pow)
+        and isinstance(node.right, ast.Constant)
+        and abs(node.right.value) > 1000
+        for node in ast.walk(tree)
+    ):
+        raise ValueError("Expoente demasiado grande")
+    if any(isinstance(node, ast.Constant) and (not isinstance(node.value, (int, float)) or abs(node.value) > 1e100) for node in ast.walk(tree)):
+        raise ValueError("Valor inválido")
+    result = eval(compile(tree, "<calculator>", "eval"), {"__builtins__": {}}, {})
+    if not math.isfinite(result):
+        raise ValueError("Resultado inválido")
+    return result
+
+
+def _tools_result_label(text: str) -> Gtk.Label:
+    label = Gtk.Label(label=text)
+    label.set_xalign(0.5)
+    label.set_justify(Gtk.Justification.CENTER)
+    label.set_halign(Gtk.Align.FILL)
+    label.set_hexpand(True)
+    label.set_wrap(True)
+    label.add_css_class("tools-result-box")
+    return label
+
+
+def _build_tools():
+    root = _section("Ferramentas")
+    root.add_css_class("tools-panel")
+    root.set_spacing(8)
+    root.set_size_request(300, -1)
+
+    pages = Gtk.Stack()
+    pages.set_vhomogeneous(False)
+    pages.set_transition_type(Gtk.StackTransitionType.SLIDE_LEFT_RIGHT)
+    pages.set_transition_duration(140)
+
+    # Segmented tab bar with smoothly sliding #1ED760 indicator behind black text.
+    tab_overlay = Gtk.Overlay()
+    tab_overlay.add_css_class("tools-tab-bar")
+
+    tab_fixed = Gtk.Fixed()
+    tab_fixed.set_can_target(False)
+    tab_indicator = Gtk.Box()
+    tab_indicator.add_css_class("tools-tab-indicator")
+    tab_indicator.set_can_target(False)
+    tab_fixed.put(tab_indicator, 0, 0)
+    tab_overlay.set_child(tab_fixed)
+
+    tab_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=2)
+    tab_box.set_homogeneous(False)
+    tab_overlay.add_overlay(tab_box)
+    tab_overlay.set_measure_overlay(tab_box, True)
+
+    anim_state = {"id": 0, "x": 0.0, "w": 0.0, "initialized": False}
+
+    def _animate_indicator_to(target_tab: Gtk.ToggleButton, instant: bool = False) -> None:
+        ok, bounds = target_tab.compute_bounds(tab_box)
+        if not ok or bounds.size.width <= 0:
+            return
+        tx = float(bounds.origin.x)
+        ty = round(bounds.origin.y)
+        tw = float(bounds.size.width)
+        th = max(1, round(bounds.size.height))
+
+        if anim_state["id"]:
+            GLib.source_remove(anim_state["id"])
+            anim_state["id"] = 0
+
+        if instant or not anim_state["initialized"]:
+            anim_state["x"] = tx
+            anim_state["w"] = tw
+            anim_state["initialized"] = True
+            tab_indicator.set_size_request(round(tw), th)
+            tab_fixed.move(tab_indicator, round(tx), ty)
+            return
+
+        sx, sw = anim_state["x"], anim_state["w"]
+        duration = 0.22
+        start_time = GLib.get_monotonic_time()
+
+        def _step() -> bool:
+            elapsed = (GLib.get_monotonic_time() - start_time) / 1_000_000.0
+            p = min(1.0, elapsed / duration)
+            eased = 1.0 - (1.0 - p) ** 3
+            cx = sx + (tx - sx) * eased
+            cw = sw + (tw - sw) * eased
+            anim_state["x"] = cx
+            anim_state["w"] = cw
+            tab_indicator.set_size_request(max(1, round(cw)), th)
+            tab_fixed.move(tab_indicator, round(cx), ty)
+            if p >= 1.0:
+                anim_state["id"] = 0
+                return False
+            return True
+
+        anim_state["id"] = GLib.timeout_add(12, _step)
+
+    first_tab = None
+    tabs: list[Gtk.ToggleButton] = []
+    for idx, label_text in enumerate(("Calculadora", "Unidades", "Cor", "Relógio")):
+        tab = Gtk.ToggleButton(label=label_text)
+        tab.set_focus_on_click(False)
+        tab.set_hexpand(True)
+        tab.add_css_class("tools-tab-btn")
+        if first_tab is None:
+            first_tab = tab
+            tab.set_active(True)
+        else:
+            tab.set_group(first_tab)
+
+        def _on_toggled(b: Gtk.ToggleButton, page_name: str = str(idx)) -> None:
+            if b.get_active():
+                pages.set_visible_child_name(page_name)
+                _animate_indicator_to(b)
+
+        tab.connect("toggled", _on_toggled)
+        tab_box.append(tab)
+        tabs.append(tab)
+
+    tab_overlay.connect(
+        "map",
+        lambda *_: GLib.idle_add(lambda: (_animate_indicator_to(tabs[0], instant=True), False)[1]),
+    )
+    root.append(tab_overlay)
+
+    # Calculadora: input + botão na mesma linha, resultado centralizado com fundo
+    calc = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+    calc_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+    calc_input = Gtk.Entry()
+    calc_input.set_placeholder_text("Ex.: (12 + 4) / 2")
+    calc_input.set_hexpand(True)
+    calc_button = Gtk.Button.new_with_label("Calcular")
+    calc_button.set_focus_on_click(False)
+    calc_output = _tools_result_label("Resultado aparece aqui")
+
+    def calculate(_button):
+        try:
+            calc_output.set_text(str(_safe_calculate(calc_input.get_text())))
+        except Exception:
+            calc_output.set_text("Expressão inválida")
+
+    calc_button.connect("clicked", calculate)
+    calc_input.connect("activate", calculate)
+    calc_row.append(calc_input)
+    calc_row.append(calc_button)
+    calc.append(calc_row)
+    calc.append(calc_output)
+
+    # Conversor de unidades: valor + botão de ciclo de unidade + converter (sem DropDown)
+    unit = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+    unit_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+    unit_input = Gtk.Entry()
+    unit_input.set_placeholder_text("Valor")
+    unit_input.set_hexpand(True)
+    unit_pairs = ("km → mi", "mi → km", "°C → °F", "°F → °C", "kg → lb", "lb → kg")
+    unit_state = {"idx": 0}
+    unit_type_btn = Gtk.Button.new_with_label(unit_pairs[0])
+    unit_type_btn.set_focus_on_click(False)
+    unit_type_btn.set_tooltip_text("Clique para alternar conversão")
+    unit_button = Gtk.Button.new_with_label("Converter")
+    unit_button.set_focus_on_click(False)
+    unit_output = _tools_result_label("Resultado aparece aqui")
+
+    def convert(*_args):
+        try:
+            n = float(unit_input.get_text())
+            idx = unit_state["idx"]
+            factors = [n * 0.621371, n / 0.621371, n * 9 / 5 + 32, (n - 32) * 5 / 9, n * 2.20462, n / 2.20462]
+            unit_output.set_text(f"{factors[idx]:.6g}")
+        except (ValueError, IndexError):
+            unit_output.set_text("Valor inválido")
+
+    def cycle_unit(_btn):
+        unit_state["idx"] = (unit_state["idx"] + 1) % len(unit_pairs)
+        unit_type_btn.set_label(unit_pairs[unit_state["idx"]])
+        if unit_input.get_text().strip():
+            convert()
+
+    unit_type_btn.connect("clicked", cycle_unit)
+    unit_button.connect("clicked", convert)
+    unit_input.connect("activate", convert)
+    unit_row.append(unit_input)
+    unit_row.append(unit_type_btn)
+    unit_row.append(unit_button)
+    unit.append(unit_row)
+    unit.append(unit_output)
+
+    # Conversor de cor: input + botão na mesma linha, resultado em 2 linhas centralizado
+    color = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+    color_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+    color_input = Gtk.Entry()
+    color_input.set_placeholder_text("#RRGGBB")
+    color_input.set_hexpand(True)
+    color_button = Gtk.Button.new_with_label("Converter")
+    color_button.set_focus_on_click(False)
+    color_output = _tools_result_label("HEX · RGB · HSL · HSV")
+
+    def convert_color(_button):
+        value = color_input.get_text().strip().removeprefix("#")
+        try:
+            if len(value) != 6:
+                raise ValueError
+            r, g, b = (int(value[i : i + 2], 16) for i in (0, 2, 4))
+            h, lightness, saturation = colorsys.rgb_to_hls(r / 255, g / 255, b / 255)
+            hsv_h, hsv_s, hsv_v = colorsys.rgb_to_hsv(r / 255, g / 255, b / 255)
+            color_output.set_text(
+                f"#{value.upper()}  ·  RGB({r}, {g}, {b})\n"
+                f"HSL({round(h*360)}°, {round(saturation*100)}%, {round(lightness*100)}%)  ·  "
+                f"HSV({round(hsv_h*360)}°, {round(hsv_s*100)}%, {round(hsv_v*100)}%)"
+            )
+        except ValueError:
+            color_output.set_text("HEX inválido")
+
+    color_button.connect("clicked", convert_color)
+    color_input.connect("activate", convert_color)
+    color_row.append(color_input)
+    color_row.append(color_button)
+    color.append(color_row)
+    color.append(color_output)
+
+    # Relógio: centralizado dentro de caixa com fundo
+    clock = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+    clock.add_css_class("tools-result-box")
+    clock_label = Gtk.Label(label=datetime.now().astimezone().strftime("%H:%M:%S"))
+    clock_label.set_xalign(0.5)
+    clock_label.add_css_class("popover-heading")
+    clock.append(clock_label)
+    clock_note = Gtk.Label(label=datetime.now().astimezone().strftime("%A, %d %B %Y"))
+    clock_note.set_xalign(0.5)
+    clock_note.add_css_class("popover-note")
+    clock.append(clock_note)
+
+    def update_clock():
+        now = datetime.now().astimezone()
+        clock_label.set_text(now.strftime("%H:%M:%S"))
+        clock_note.set_text(now.strftime("%A, %d %B %Y"))
+        return GLib.SOURCE_CONTINUE
+
+    clock_source = GLib.timeout_add_seconds(1, update_clock)
+    for index, page in enumerate((calc, unit, color, clock)):
+        pages.add_named(page, str(index))
+    root.append(pages)
+
+    def cleanup():
+        GLib.source_remove(clock_source)
+        if anim_state["id"]:
+            GLib.source_remove(anim_state["id"])
+            anim_state["id"] = 0
+
+    return root, cleanup

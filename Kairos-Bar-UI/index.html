@@ -1,0 +1,213 @@
+<!doctype html>
+<html lang="pt">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Kairos-Bar — Referência UI</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <main class="desktop-preview" aria-label="Pré-visualização do Kairos-Bar">
+    <nav class="kairos-panel" id="kairos-panel" aria-label="Barra Kairos">
+      <details class="search-control">
+        <summary class="icon-button" title="Pesquisa rápida" aria-label="Abrir ou recolher pesquisa">
+          <img src="assets/icons/search.svg" alt="">
+        </summary>
+        <div class="inline-search">
+          <img src="assets/icons/search.svg" alt="" class="inline-search-icon">
+          <input type="text" placeholder="Pesquisar" aria-label="Pesquisar">
+        </div>
+      </details>
+
+      <details class="dock-item anchored-menu">
+        <summary class="icon-button" title="Clipboard" aria-label="Clipboard">
+          <img src="assets/icons/clipboard.svg" alt="">
+        </summary>
+        <section class="tool-popover clipboard-popover" aria-label="Clipboard Manager">
+          <h2>Clipboard Manager</h2>
+          <input class="search-entry" type="search" placeholder="Pesquisar no histórico" aria-label="Pesquisar no histórico">
+          <div class="clipboard-list">
+            <p class="muted-copy">Copie texto, URLs, cores ou imagens para criar histórico.</p>
+          </div>
+          <button type="button" class="text-button">Atualizar histórico</button>
+        </section>
+      </details>
+
+      <div class="media-toolbar" aria-label="Media Player">
+        <input class="state-input music-state-input" type="checkbox" id="music-playing" aria-label="Alternar pré-visualização do estado com música">
+        <label class="media-state media-idle" for="music-playing" title="Música inativa" aria-label="Música inativa; alternar pré-visualização">
+          <img src="assets/icons/eighth-note.svg" alt="">
+        </label>
+        <details class="dock-item anchored-menu media-anchor media-player-state">
+          <summary class="media-summary" title="Media Player" aria-label="Media Player">
+            <img class="media-cover" src="assets/icons/eighth-note.svg" alt="Capa de música indisponível">
+            <span class="media-metadata">
+              <span class="media-track-title">Media Player</span>
+              <span class="media-track-artist"></span>
+            </span>
+          </summary>
+          <section class="tool-popover media-popover" aria-label="Media Player">
+            <h2>Media Player</h2>
+            <img class="media-large-cover" src="assets/icons/eighth-note.svg" alt="">
+            <div class="media-popover-title">Nenhum leitor MPRIS encontrado</div>
+            <div class="muted-copy media-popover-artist"></div>
+            <div class="progress-track"><span style="width:0"></span></div>
+            <div class="popover-actions player-controls">
+              <button type="button" class="icon-button" title="Anterior" aria-label="Anterior" disabled><img src="assets/icons/skip-back.svg" alt=""></button>
+              <button type="button" class="icon-button" title="Reproduzir" aria-label="Reproduzir" disabled><img src="assets/icons/play.svg" alt=""></button>
+              <button type="button" class="icon-button" title="Pausar" aria-label="Pausar" disabled><img src="assets/icons/pause.svg" alt=""></button>
+              <button type="button" class="icon-button" title="Seguinte" aria-label="Seguinte" disabled><img src="assets/icons/skip-forward.svg" alt=""></button>
+              <button type="button" class="icon-button" title="Aleatório" aria-label="Aleatório" disabled><img src="assets/icons/shuffle.svg" alt=""></button>
+              <button type="button" class="icon-button" title="Repetir" aria-label="Repetir" disabled><img src="assets/icons/repeat.svg" alt=""></button>
+              <button type="button" class="icon-button" title="Volume" aria-label="Volume" disabled><img src="assets/icons/volume-2.svg" alt=""></button>
+            </div>
+            <button type="button" class="icon-button refresh-players" title="Atualizar leitores" aria-label="Atualizar leitores" disabled><img src="assets/icons/refresh-cw.svg" alt=""></button>
+          </section>
+        </details>
+        <div class="media-inline-controls" aria-label="Controlos de reprodução">
+          <button type="button" class="icon-button media-control" title="Anterior" aria-label="Anterior"><img src="assets/icons/skip-back.svg" alt=""></button>
+          <button type="button" class="icon-button media-control" title="Reproduzir ou pausar" aria-label="Reproduzir ou pausar"><img src="assets/icons/pause.svg" alt=""></button>
+          <button type="button" class="icon-button media-control" title="Seguinte" aria-label="Seguinte"><img src="assets/icons/skip-forward.svg" alt=""></button>
+          <label class="icon-button media-control media-stop" for="music-playing" title="Voltar ao estado inativo" aria-label="Voltar ao estado inativo"><img src="assets/icons/circle-stop.svg" alt=""></label>
+        </div>
+      </div>
+
+      <details class="dock-item anchored-menu">
+        <summary class="icon-button" title="Color Picker" aria-label="Color Picker">
+          <img src="assets/icons/pipette.svg" alt="">
+        </summary>
+        <section class="tool-popover color-picker-popover" aria-label="Color Picker">
+          <h2>Color Picker</h2>
+          <p class="gtk-widget-placeholder">Seletor Gtk.ColorChooserWidget nativo (não reproduzido nesta pré-visualização).</p>
+          <div class="format-list">
+            <div class="format-row"><span>HEX: —</span><button class="text-button" type="button" disabled>Copiar</button></div>
+            <div class="format-row"><span>RGB: —</span><button class="text-button" type="button" disabled>Copiar</button></div>
+            <div class="format-row"><span>HSL: —</span><button class="text-button" type="button" disabled>Copiar</button></div>
+            <div class="format-row"><span>HSV: —</span><button class="text-button" type="button" disabled>Copiar</button></div>
+          </div>
+          <h3>Cores recentes e favoritas</h3>
+        </section>
+      </details>
+
+      <details class="dock-item anchored-menu">
+        <summary class="icon-button" title="Timer" aria-label="Timer">
+          <img src="assets/icons/timer.svg" alt="">
+        </summary>
+        <section class="tool-popover timer-popover" aria-label="Timer">
+          <h2>Timer</h2>
+          <div class="timer-display">00:00</div>
+          <div class="muted-copy timer-status">Pronto</div>
+          <input class="number-entry" type="number" min="1" max="180" value="25" aria-label="Duração personalizada em minutos">
+          <div class="preset-row">
+            <button class="text-button" type="button">5 min</button>
+            <button class="text-button" type="button">15 min</button>
+            <button class="text-button" type="button">25 min</button>
+            <button class="text-button" type="button">50 min</button>
+          </div>
+          <div class="pomodoro-row">
+            <span>Pomodoro:</span>
+            <input class="number-entry small-number" type="number" min="1" max="180" value="25" aria-label="Minutos de foco">
+            <span>foco</span>
+            <input class="number-entry small-number" type="number" min="1" max="60" value="5" aria-label="Minutos de pausa">
+            <span>pausa</span>
+          </div>
+          <div class="timer-state-controls" aria-label="Estados de demonstração do Timer">
+            <input class="state-input" type="radio" name="timer-state" id="timer-idle" checked>
+            <input class="state-input" type="radio" name="timer-state" id="timer-running">
+            <input class="state-input" type="radio" name="timer-state" id="timer-paused">
+            <div class="timer-actions">
+              <label class="icon-button timer-start" for="timer-running" title="Iniciar" aria-label="Iniciar"><img src="assets/icons/play.svg" alt=""></label>
+              <label class="icon-button timer-pause" for="timer-paused" title="Pausar" aria-label="Pausar"><img src="assets/icons/pause.svg" alt=""></label>
+              <label class="icon-button timer-continue" for="timer-running" title="Continuar" aria-label="Continuar"><img src="assets/icons/play.svg" alt=""></label>
+              <label class="icon-button timer-reset" for="timer-idle" title="Reiniciar" aria-label="Reiniciar"><img src="assets/icons/rotate-ccw.svg" alt=""></label>
+            </div>
+            <input class="state-input" type="checkbox" id="pomodoro-state">
+            <label class="icon-button pomodoro-toggle" for="pomodoro-state" title="Iniciar Pomodoro" aria-label="Iniciar Pomodoro"><img src="assets/icons/timer.svg" alt=""></label>
+          </div>
+        </section>
+      </details>
+
+      <details class="dock-item anchored-menu">
+        <summary class="icon-button" title="Ferramentas" aria-label="Ferramentas">
+          <img src="assets/icons/wrench.svg" alt="">
+        </summary>
+        <div class="module-popover">
+          <img class="popover-icon" src="assets/icons/wrench.svg" alt="">
+          <div class="placeholder-copy">
+            <h2>Ferramentas</h2>
+            <p>Este módulo será ligado numa fase seguinte.</p>
+          </div>
+        </div>
+      </details>
+
+      <div class="toolbar-spacer"></div>
+      <time class="clock" id="clock">Mon, 24 Nov • 00:00</time>
+      <input class="state-input preferences-state-input" type="checkbox" id="preferences-toggle">
+      <label class="icon-button settings-button" for="preferences-toggle" title="Configurações" aria-label="Configurações">
+        <img src="assets/icons/cog.svg" alt="">
+      </label>
+    </nav>
+  </main>
+
+  <section class="preferences-window" id="preferences-window" aria-labelledby="preferences-title">
+    <header class="window-titlebar">
+      <span>Preferências — Kairos Bar</span>
+      <label class="window-close icon-button" for="preferences-toggle" title="Fechar preferências" aria-label="Fechar preferências">
+        <img src="assets/icons/x.svg" alt="">
+      </label>
+    </header>
+    <div class="preferences-scroll">
+      <div class="preferences-content">
+        <h1 id="preferences-title">Preferências</h1>
+
+        <div class="setting-row">
+          <label for="position-select">Posição</label>
+          <select id="position-select" aria-label="Posição da barra">
+            <option>Topo</option>
+            <option selected>Base</option>
+          </select>
+        </div>
+
+        <div class="setting-row">
+          <label for="clock-switch">Relógio</label>
+          <input id="clock-switch" class="switch-input" type="checkbox" checked>
+        </div>
+
+        <label class="setting-label" for="background-color">Cor de fundo</label>
+        <div class="color-setting-row">
+          <details class="color-picker-details">
+            <summary class="color-picker-trigger" aria-label="Selecionar cor do fundo">
+              <span class="color-preview" id="color-preview"></span>
+              <span>Selecionar cor</span>
+            </summary>
+            <section class="color-chooser-popover" id="color-chooser-popover" aria-label="Seletor de cor">
+              <p class="gtk-widget-placeholder">Widget de seleção nativo GTK 4</p>
+              <input id="background-color" class="chooser-color-input" type="color" value="#000000" aria-label="Escolher cor de fundo">
+              <input id="opacity" type="range" min="0" max="100" value="100" aria-label="Opacidade">
+            </section>
+          </details>
+          <input id="background-hex" class="hex-entry" type="text" value="#000000" placeholder="rgba(0, 0, 0, 0.8)" aria-label="Código HEX da cor de fundo">
+        </div>
+
+        <h2 class="section-heading">Personalização</h2>
+        <div class="dimension-row">
+          <div class="dimension-heading"><label for="bar-height">Altura da barra</label><output id="bar-height-value">56 px</output></div>
+          <input id="bar-height" type="range" min="40" max="96" step="2" value="56">
+        </div>
+        <div class="dimension-row">
+          <div class="dimension-heading"><label for="icon-size">Tamanho dos ícones</label><output id="icon-size-value">20 px</output></div>
+          <input id="icon-size" type="range" min="12" max="64" step="1" value="20">
+        </div>
+        <div class="dimension-row">
+          <div class="dimension-heading"><label for="bar-width">Comprimento da barra</label><output id="bar-width-value">100% · 100% da janela</output></div>
+          <input id="bar-width" type="range" min="60" max="100" step="5" value="100">
+        </div>
+        <p class="popover-note">A barra reserva espaço junto ao painel em X11. Em Wayland, o compositor controla a posição.</p>
+        <button class="settings-quit-button" type="button">Encerrar Kairos Bar</button>
+      </div>
+    </div>
+
+  </section>
+
+</body>
+</html>

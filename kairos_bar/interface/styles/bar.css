@@ -1,0 +1,742 @@
+.kairos-panel {
+    padding: 0 8px;
+}
+popover.kairos-preferences-popover {
+    box-shadow: none;
+}
+
+popover.kairos-preferences-popover > arrow {
+    box-shadow: none;
+}
+
+popover.kairos-preferences-popover > contents {
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.42);
+    padding: 0;
+}
+.preferences-content {
+    padding: 0;
+}
+
+.kairos-preferences-popover .preferences-content {
+    padding: 16px 20px 16px 16px;
+}
+
+.preferences-header {
+    min-height: 28px;
+}
+
+.kairos-preferences-window button.settings-quit-button {
+    min-width: 28px;
+    min-height: 28px;
+    padding: 2px;
+}
+
+.kairos-preferences-window image.settings-quit-icon {
+    -gtk-icon-size: 16px;
+    transition: color 140ms ease;
+}
+.kairos-preferences-popover scrolledwindow.preferences-scroll scrollbar.vertical {
+    min-width: 4px;
+    margin: 5px 2px;
+    box-shadow: none;
+}
+
+.kairos-preferences-popover scrolledwindow.preferences-scroll scrollbar.vertical range,
+.kairos-preferences-popover scrolledwindow.preferences-scroll scrollbar.vertical trough {
+    box-shadow: none;
+}
+
+.kairos-preferences-popover scrolledwindow.preferences-scroll scrollbar.vertical trough,
+.kairos-preferences-popover scrolledwindow.preferences-scroll scrollbar.vertical trough:hover {
+    box-shadow: none;
+}
+
+.kairos-preferences-popover scrolledwindow.preferences-scroll scrollbar.vertical slider {
+    min-width: 3px;
+    min-height: 24px;
+    margin: 0;
+}
+.clock {
+    font-weight: 600;
+    font-size: 13px;
+    padding: 0 8px;
+}
+
+.media-track-title {
+    font-size: 12px;
+    font-weight: 600;
+}
+
+.media-track-artist {
+    font-size: 10px;
+}
+
+.media-toolbar .media-track-metadata {
+    margin-left: 8px;
+}
+
+.media-toolbar .active-media-toolbar {
+    margin-left: 4px;
+}
+
+.media-toolbar button.module-button {
+    padding: 0;
+    margin: 0;
+}
+
+.kairos-panel .media-toolbar button.media-anchor-button {
+    min-width: 0;
+    min-height: 0;
+    margin: 0;
+    padding: 0;
+}
+
+.kairos-panel .media-toolbar .toolbar-cover-art {
+    min-width: 0;
+    min-height: 0;
+    margin: 0;
+    padding: 0;
+}
+
+.kairos-panel button.media-control-button {
+    min-width: 22px;
+    min-height: 0;
+    padding: 1px 2px;
+}
+
+.search-toolbar entry.inline-search-entry {
+    min-width: 0;
+    min-height: 0;
+    padding: 0 0 0 4px;
+    font-size: 10px;
+}
+
+.kairos-panel.compact-bar entry.inline-search-entry {
+    min-width: 0;
+    min-height: 0;
+    padding: 0 0 0 4px;
+    font-size: 8px;
+}
+
+.kairos-panel entry.toolbar-hex-entry {
+    min-width: 0;
+    min-height: 14px;
+    padding: 0 4px;
+    font-size: 8px;
+    font-variant-numeric: tabular-nums;
+}
+.kairos-panel.compact-bar entry.toolbar-hex-entry {
+    min-width: 0;
+    min-height: 14px;
+    padding: 0 4px;
+    font-size: 7px;
+}
+
+.kairos-preferences-window entry.preferences-color-hex {
+    min-width: 0;
+    min-height: 14px;
+    padding: 0 1px;
+    font-size: 10px;
+    font-variant-numeric: tabular-nums;
+}
+
+/* 2-col slider grid */
+.prefs-sliders-grid {
+    margin-top: 2px;
+}
+
+.prefs-sliders-grid scale {
+    min-height: 18px;
+    padding: 0;
+}
+/* Zorin GTK themes can apply negative margins to scale thumbs. Keep the
+   GtkGizmo's measured size non-negative without changing the thumb size. */
+.kairos-preferences-popover scale > trough > slider,
+.color-chooser-popover scale > trough > slider,
+.music-player-popover scale > trough > slider {
+    margin: 0;
+}
+
+/* Colour swatch button in prefs */
+.kairos-preferences-window button.color-swatch-btn {
+    padding: 2px;
+    min-width: 28px;
+    min-height: 28px;
+}
+
+.kairos-panel button.color-swatch-viewer {
+    padding: 1px;
+}
+
+.active-media-toolbar .media-control-button {
+    min-width: 22px;
+    min-height: 0;
+    padding: 1px 2px;
+}
+
+.player-controls .icon-control-button,
+.timer-action-controls .icon-control-button {
+    min-width: 26px;
+    min-height: 26px;
+    padding: 2px;
+}
+
+.module-icon {
+}
+
+.kairos-panel button,
+.kairos-preferences-window button {
+    min-width: 0;
+    min-height: 0;
+    padding: 2px 6px;
+}
+.kairos-panel button:focus-visible,
+.kairos-preferences-window button:not(.settings-quit-button):focus-visible {
+    outline-offset: 2px;
+}
+popover.module-popover > contents,
+popover.color-chooser-popover > contents {
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.42);
+    padding: 0;
+}
+
+popover.kai-dialog {
+    box-shadow: none;
+}
+
+popover.kai-dialog > contents {
+    box-shadow: none;
+    padding: 0;
+}
+
+popover.kai-dialog > arrow {
+    box-shadow: none;
+}
+
+.kai-dialog-card {
+    box-shadow: 0 10px 26px rgba(0, 0, 0, 0.36);
+    min-width: 210px;
+    padding: 9px 11px;
+}
+
+.kai-dialog-title {
+    font-size: 12px;
+    font-weight: 700;
+}
+
+.kai-dialog-body {
+    font-size: 12px;
+}
+
+.kai-dialog-body.kai-dialog-feedback {
+    font-weight: 650;
+}
+
+.kai-dialog-source {
+    font-size: 10px;
+}
+
+.kai-dialog-actions {
+    margin-top: 2px;
+}
+
+.kai-dialog-action,
+.kai-dialog-close {
+    min-height: 26px;
+    min-width: 26px;
+    padding: 3px 7px;
+    box-shadow: none;
+}
+popover.color-chooser-popover > contents {
+    padding: 4px;
+}
+.popover-content {
+    padding: 15px;
+}
+
+.holy-touch-panel {
+    min-width: 330px;
+    padding: 12px 14px;
+}
+
+.holy-touch-card {
+    padding: 8px 10px;
+}
+
+.holy-touch-card-title {
+    font-size: 12px;
+    font-weight: 600;
+}
+
+.holy-touch-slot-label {
+    font-size: 12px;
+}
+
+.holy-touch-history-line {
+    font-size: 11px;
+}
+
+.holy-touch-schedule-row {
+    min-height: 26px;
+    padding: 1px 0;
+}
+
+.holy-touch-schedule-row entry {
+    min-width: 56px;
+    min-height: 24px;
+    padding: 1px 5px;
+    font-variant-numeric: tabular-nums;
+}
+
+.holy-touch-reference {
+    font-size: 12px;
+    font-weight: 600;
+}
+
+/* ── Mini Bible ──────────────────────────────────────────────────────────── */
+
+.bible-panel {
+    min-width: 330px;
+    padding: 10px 12px;
+}
+
+.bible-header {
+    margin-bottom: 2px;
+}
+
+popover.module-popover button.bible-selector-btn {
+    padding: 4px 8px;
+    font-size: 12px;
+    font-weight: 600;
+}
+
+popover.module-popover button.bible-nav-btn {
+    min-width: 26px;
+    min-height: 26px;
+    padding: 3px;
+}
+
+.bible-reader-box {
+    padding: 10px 12px;
+}
+
+.bible-verses-text {
+    font-size: 12px;
+    line-height: 1.45;
+}
+
+.bible-chapters-title {
+    font-size: 12px;
+    font-weight: 600;
+}
+
+popover.module-popover button.bible-grid-btn {
+    padding: 4px 6px;
+    font-size: 11px;
+    min-height: 24px;
+}
+
+popover.module-popover button.bible-grid-btn-active {
+    font-weight: 700;
+}
+
+.popover-content.tools-panel {
+    padding: 10px 12px;
+}
+
+.tools-result-box {
+    padding: 7px 10px;
+    font-size: 12px;
+    font-weight: 500;
+}
+
+.tools-tab-bar {
+    padding: 2px;
+}
+
+popover.module-popover button.tools-tab-btn {
+    font-size: 11px;
+    padding: 4px 8px;
+    min-height: 0;
+}
+
+popover.module-popover button.tools-tab-btn:checked {
+    font-weight: 600;
+}
+.reminder-row {
+    padding: 5px 8px;
+}
+
+.reminder-time-badge {
+    font-size: 10px;
+    font-weight: 600;
+}
+.media-time-label {
+    font-size: 10px;
+    font-variant-numeric: tabular-nums;
+}
+
+popover.music-player-popover > contents {
+    margin: 0;
+    padding: 0;
+    box-shadow: none;
+}
+
+popover.music-player-popover {
+    margin: 0;
+    padding: 0;
+    box-shadow: none;
+}
+
+.music-player-shell {
+    min-width: 240px;
+    margin: 0;
+    padding: 0;
+}
+
+.music-player-card {
+    padding: 10px 12px 12px;
+}
+
+.music-player-cover {
+    min-width: 38px;
+    min-height: 38px;
+}
+
+.music-player-title {
+    font-size: 12px;
+    font-weight: 650;
+}
+
+.music-player-artists {
+    font-size: 10px;
+}
+
+.music-player-card .media-time-label {
+    font-size: 8px;
+}
+
+.notes-title-entry {
+    min-height: 32px;
+    font-size: 14px;
+}
+
+.notes-textview text {
+    font-size: 14px;
+}
+
+.notes-list-row {
+    min-height: 34px;
+    padding: 7px 10px;
+    border-radius: 8px;
+}
+
+.notes-popover-scroll {
+    min-width: 280px;
+}
+
+.music-player-progress scale {
+    min-height: 4px;
+    padding: 0;
+    margin: 0;
+}
+
+.music-player-progress scale trough {
+    min-height: 2px;
+    padding: 0;
+    border-radius: 999px;
+}
+
+.music-player-progress scale highlight {
+    min-height: 2px;
+    margin: 0;
+    border-radius: 999px;
+}
+
+.music-player-progress scale trough > slider {
+    min-width: 6px;
+    min-height: 6px;
+    padding: 0;
+    margin: 0;
+    border-radius: 50%;
+}
+
+.music-player-controls button {
+    min-width: 24px;
+    min-height: 24px;
+    padding: 0;
+}
+
+.music-player-controls button.music-player-play-button {
+    min-width: 32px;
+    min-height: 32px;
+    padding: 0;
+}
+.music-player-footer button {
+    min-width: 24px;
+    min-height: 24px;
+    padding: 0;
+}
+
+
+.clipboard-item-divider {
+    min-height: 1px;
+    margin-top: 3px;
+    margin-bottom: 3px;
+}
+
+/* ── Clipboard panel improvements ───────────────────────────────────────── */
+
+popover.clipboard-popover > contents {
+    padding: 0;
+}
+
+.clipboard-panel-topbar {
+    padding: 6px 10px 2px;
+}
+
+.clipboard-panel-settings {
+    padding: 2px 10px 6px;
+}
+
+.clipboard-pause-button {
+    font-size: 11px;
+    padding: 2px 8px;
+    border-radius: 999px;
+    min-height: 0;
+}
+popover.clipboard-popover scrolledwindow scrollbar.vertical {
+    min-width: 4px;
+    margin: 4px 2px;
+    background: transparent;
+}
+
+popover.clipboard-popover scrolledwindow scrollbar.vertical slider {
+    min-width: 3px;
+    min-height: 24px;
+    border-radius: 4px;
+}
+
+.clipboard-entry-row {
+    padding: 6px 10px;
+    transition: background-color 100ms ease;
+}
+
+.clipboard-entry-text {
+    font-size: 12px;
+}
+
+.clipboard-entry-time {
+    font-size: 10px;
+}
+
+.clipboard-pinned-badge {
+    font-size: 9px;
+    padding: 0 2px;
+}
+
+.clipboard-action-button {
+    font-size: 11px;
+    padding: 2px 7px;
+    border-radius: 999px;
+    min-height: 0;
+}
+
+.clipboard-image-thumb {
+    border-radius: 5px;
+    min-width: 48px;
+    min-height: 48px;
+}
+
+popover.clipboard-popover button.clipboard-icon-btn {
+    min-width: 26px;
+    min-height: 26px;
+    padding: 3px;
+    border-radius: 6px;
+}
+popover.music-player-popover .music-player-controls button {
+    min-width: 24px;
+    min-height: 24px;
+    padding: 0;
+}
+
+popover.music-player-popover .music-player-controls button.music-player-play-button {
+    min-width: 32px;
+    min-height: 32px;
+    padding: 0;
+}
+popover.music-player-popover .music-player-footer button {
+    min-width: 24px;
+    min-height: 24px;
+    padding: 0;
+}
+
+.kairos-panel.compact-bar button {
+    padding: 1px 3px;
+}
+
+.kairos-panel.compact-bar .clock {
+    font-size: 10px;
+    padding: 0 3px;
+}
+
+.kairos-panel.compact-bar .media-track-title {
+    font-size: 10px;
+}
+
+.kairos-panel.compact-bar .media-track-artist {
+    font-size: 9px;
+}
+
+.kairos-panel.compact-bar .media-toolbar .media-track-metadata {
+    margin-left: 5px;
+}
+
+.timer-ring-label {
+    font-size: 20px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: 1px;
+}
+
+.popover-heading {
+    font-size: 14px;
+    font-weight: 650;
+}
+
+.setting-label {
+    font-size: 13px;
+}
+
+.popover-note {
+    font-size: 11px;
+}
+
+.popover-icon {
+    -gtk-icon-size: 22px;
+}
+.kairos-preferences-window dropdown button {
+    padding: 5px 8px;
+}
+
+.kairos-preferences-window entry {
+    padding: 2px 5px;
+}
+
+.kairos-preferences-window button.settings-quit-button {
+    padding: 2px;
+}
+.kairos-preferences-window button.settings-quit-button:focus-visible {
+    outline-offset: 2px;
+}
+
+.dimension-value {
+    font-size: 11px;
+}
+
+/* ── Kairos Flow ─────────────────────────────────────────────────────────── */
+
+.popover-content.flow-panel {
+    padding: 12px 14px;
+}
+
+.flow-heading-row {
+    margin-bottom: 2px;
+}
+
+.flow-intro-note {
+    margin-bottom: 6px;
+}
+.flow-profile-list row {
+    padding: 2px 0;
+}
+
+.flow-profile-row {
+    padding: 5px 8px;
+    transition: background-color 120ms ease;
+}
+
+.flow-profile-dot {
+    font-size: 10px;
+}
+.flow-profile-name {
+    font-size: 12px;
+    font-weight: 500;
+}
+
+.flow-profile-name-active {
+    font-weight: 650;
+}
+
+.flow-module-badge {
+    font-size: 10px;
+    font-weight: 600;
+    min-width: 22px;
+    min-height: 22px;
+    padding: 0;
+}
+
+popover.module-popover button.flow-icon-btn {
+    min-width: 24px;
+    min-height: 24px;
+    padding: 3px;
+}
+
+.flow-circle-indicator {
+    min-width: 10px;
+    min-height: 10px;
+    border-radius: 999px;
+    border-width: 1.5px;
+    border-style: solid;
+    background-color: transparent;
+}
+
+.flow-sep {
+    margin: 8px 0;
+}
+
+.flow-edit-box {
+    padding: 8px 10px;
+    margin-bottom: 6px;
+}
+
+.flow-edit-heading {
+    font-size: 12px;
+    font-weight: 600;
+}
+
+.flow-name-entry {
+    min-height: 28px;
+    font-size: 12px;
+}
+
+.flow-module-check-row {
+    padding: 2px 0;
+}
+.flow-module-label {
+    font-size: 11px;
+}
+
+.flow-edit-actions {
+    margin-top: 4px;
+}
+
+popover.module-popover button.flow-save-btn {
+    padding: 5px 12px;
+    font-size: 12px;
+    font-weight: 600;
+}
+
+popover.module-popover button.flow-cancel-btn {
+    padding: 5px 10px;
+    font-size: 12px;
+}
+
+.flow-status {
+    min-height: 14px;
+    margin-bottom: 4px;
+}
+
+.flow-suggestion-row {
+    padding-top: 2px;
+}

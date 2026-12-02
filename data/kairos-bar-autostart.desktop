@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Kairos Bar
+Comment=Iniciar a barra de produtividade ao entrar na sessão
+Exec=kairos-bar
+TryExec=kairos-bar
+Icon=app.kairos.bar
+Terminal=false
+NoDisplay=true
+X-GNOME-Autostart-enabled=true

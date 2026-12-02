@@ -1,0 +1,4 @@
+#!/usr/bin/python3
+from kairos_bar.core.application import main
+
+raise SystemExit(main())
