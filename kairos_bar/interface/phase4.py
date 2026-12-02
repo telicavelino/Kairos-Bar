@@ -30,6 +30,25 @@ def build_productivity_module(module: str, settings):
     return _build_tools()
 
 
+def _enable_entry_focus(entry: Gtk.Entry) -> None:
+    """Activate the dock window before giving an entry keyboard focus on X11."""
+    def focus_entry() -> None:
+        root = entry.get_root()
+        if isinstance(root, Gtk.Window):
+            root.present()
+            root.set_focus(entry)
+        entry.grab_focus()
+
+    focus = Gtk.EventControllerFocus()
+    focus.connect("enter", lambda *_args: focus_entry())
+    entry.add_controller(focus)
+
+    click = Gtk.GestureClick()
+    click.set_propagation_phase(Gtk.PropagationPhase.CAPTURE)
+    click.connect("pressed", lambda *_args: focus_entry())
+    entry.add_controller(click)
+
+
 def _section(title: str):
     box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
     box.add_css_class("popover-content")
@@ -500,6 +519,7 @@ def _build_tools():
     calc = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
     calc_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
     calc_input = Gtk.Entry()
+    _enable_entry_focus(calc_input)
     calc_input.set_placeholder_text("Ex.: (12 + 4) / 2")
     calc_input.set_hexpand(True)
     calc_button = Gtk.Button.new_with_label("Calcular")
@@ -523,6 +543,7 @@ def _build_tools():
     unit = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
     unit_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
     unit_input = Gtk.Entry()
+    _enable_entry_focus(unit_input)
     unit_input.set_placeholder_text("Valor")
     unit_input.set_hexpand(True)
     unit_pairs = ("km → mi", "mi → km", "°C → °F", "°F → °C", "kg → lb", "lb → kg")
@@ -562,6 +583,7 @@ def _build_tools():
     color = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
     color_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
     color_input = Gtk.Entry()
+    _enable_entry_focus(color_input)
     color_input.set_placeholder_text("#RRGGBB")
     color_input.set_hexpand(True)
     color_button = Gtk.Button.new_with_label("Converter")

@@ -3,6 +3,7 @@
 from datetime import datetime
 import logging
 import re
+from urllib.parse import quote_plus
 
 import gi
 
@@ -474,6 +475,10 @@ class KairosBarWindow(Gtk.ApplicationWindow):
         for popover in popovers:
             if popover is None:
                 continue
+            cleanup = getattr(popover, "_kairos_persistent_cleanup", None)
+            if cleanup is not None:
+                cleanup()
+                popover._kairos_persistent_cleanup = None
             if popover.get_visible():
                 popover.popdown()
             if popover.get_parent() is not None:
@@ -485,6 +490,7 @@ class KairosBarWindow(Gtk.ApplicationWindow):
         image.set_valign(Gtk.Align.CENTER)
         image.add_css_class("module-icon")
         image.add_css_class("toolbar-icon")
+        image.set_can_target(False)
         self._toolbar_icons.append(image)
         button.set_child(image)
         button.set_tooltip_text(label)
@@ -561,6 +567,7 @@ class KairosBarWindow(Gtk.ApplicationWindow):
         pipette = Gtk.Image.new_from_icon_name("kairos-pipette-symbolic")
         pipette.add_css_class("module-icon")
         pipette.add_css_class("toolbar-icon")
+        pipette.set_can_target(False)
         self._toolbar_icons.append(pipette)
         self._screen_picker_button.set_child(pipette)
         self._screen_picker_button.connect(
@@ -676,6 +683,22 @@ class KairosBarWindow(Gtk.ApplicationWindow):
         entry.update_property(
             [Gtk.AccessibleProperty.LABEL], ["Pesquisa rápida"]
         )
+
+        def search_web(search_entry: Gtk.Entry) -> None:
+            query = search_entry.get_text().strip()
+            if not query:
+                return
+            uri = f"https://www.google.com/search?q={quote_plus(query)}"
+            try:
+                Gio.AppInfo.launch_default_for_uri(uri, None)
+            except GLib.Error as error:
+                LOGGER.warning("Não foi possível abrir a pesquisa no navegador: %s", error)
+                return
+            revealer.set_reveal_child(False)
+            self._schedule_movement_geometry()
+            button.grab_focus()
+
+        entry.connect("activate", search_web)
         revealer.set_child(entry)
         self._search_revealer = revealer
 
@@ -738,6 +761,7 @@ class KairosBarWindow(Gtk.ApplicationWindow):
         idle_icon.set_valign(Gtk.Align.CENTER)
         idle_icon.add_css_class("module-icon")
         idle_icon.add_css_class("toolbar-icon")
+        idle_icon.set_can_target(False)
         self._toolbar_icons.append(idle_icon)
         self._media_idle_icon = idle_icon
         anchor_contents.append(idle_icon)
@@ -793,6 +817,7 @@ class KairosBarWindow(Gtk.ApplicationWindow):
             image = Gtk.Image.new_from_icon_name(icon_name)
             image.add_css_class("module-icon")
             image.add_css_class("toolbar-icon")
+            image.set_can_target(False)
             self._media_control_icons.append(image)
             control.set_child(image)
             control.update_property([Gtk.AccessibleProperty.LABEL], [label])

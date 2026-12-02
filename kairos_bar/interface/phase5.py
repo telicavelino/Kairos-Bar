@@ -21,6 +21,7 @@ FLOW_MODULES = {
     "kairos_flow": "Kairos Flow",
     "holy_touch": "Holy Touch",
     "bible": "Bíblia",
+    "notes": "Notas",
 }
 
 # Icons per module (Lucide names already in assets)
@@ -35,6 +36,7 @@ MODULE_ICONS = {
     "kairos_flow": "flower-symbolic",
     "holy_touch": "holy-touch-symbolic",
     "bible": "bible-symbolic",
+    "notes": "notebook-pen-symbolic",
 }
 
 

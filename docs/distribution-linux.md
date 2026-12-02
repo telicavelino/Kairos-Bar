@@ -40,7 +40,7 @@ Descarregue o DEB correspondente à base da distribuição e instale-o com o
 gestor de pacotes do sistema. Por exemplo:
 
 ```bash
-sudo apt install ./kairos-bar_0.1.0-5_all.deb
+sudo apt install ./kairos-bar_0.1.6-1_all.deb
 ```
 
 APT instala as dependências declaradas no pacote a partir dos repositórios da

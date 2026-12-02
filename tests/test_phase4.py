@@ -14,6 +14,7 @@ from gi.repository import GObject, Gtk
 from kairos_bar.core.settings import Settings
 from kairos_bar.core.kairos_flow import check_context_suggestion, get_profiles
 from kairos_bar.interface.phase4 import _item_due_at, _safe_calculate, notify_due_reminders
+from kairos_bar.interface.phase5 import FLOW_MODULES, MODULE_ICONS
 
 
 class FakeApplication:
@@ -25,6 +26,10 @@ class FakeApplication:
 
 
 class PhaseFourTests(unittest.TestCase):
+    def test_notes_are_available_in_kairos_flow_profiles(self):
+        self.assertEqual(FLOW_MODULES["notes"], "Notas")
+        self.assertEqual(MODULE_ICONS["notes"], "notebook-pen-symbolic")
+
     def test_calculator_accepts_math_and_rejects_code(self):
         self.assertEqual(_safe_calculate("(12 + 4) / 2"), 8)
         for expression in ('__import__("os")', "2 ** 100000000"):

@@ -57,9 +57,13 @@ def make_module_popover(
     on_notes_controller=None,
 ) -> Gtk.Popover:
     current = getattr(button, "_kairos_module_popover", None)
-    if current is not None and current.get_visible():
-        current.popdown()
-        return current
+    if current is not None:
+        if current.get_visible():
+            current.popdown()
+            return current
+        if module == "clipboard":
+            current.popup()
+            return current
     popover = Gtk.Popover()
     popover.add_css_class("module-popover")
     if module == "clipboard":
@@ -132,6 +136,8 @@ def make_module_popover(
     popover.set_child(popover_child)
     popover.set_parent(button)
     button._kairos_module_popover = popover
+    if module == "clipboard":
+        popover._kairos_persistent_cleanup = cleanup
     track_popover_anchor_state(button, popover)
 
     key_ctrl = Gtk.EventControllerKey()
@@ -144,6 +150,8 @@ def make_module_popover(
     popover.add_controller(key_ctrl)
 
     def on_closed(popup) -> None:
+        if module == "clipboard":
+            return
         if cleanup:
             cleanup()
         if getattr(button, "_kairos_module_popover", None) is popup:
@@ -1061,7 +1069,8 @@ def _build_clipboard(manager) -> tuple[Gtk.Widget, Callable[[], None]]:
     clear_all_btn.connect("clicked", _clear_all)
     search.connect("search-changed", lambda _: (_last_state.clear(), refresh()))
 
-    refresh()
+    list_box.append(empty_label)
+    GLib.idle_add(refresh)
     manager.subscribe(refresh)
 
     def _cleanup() -> None:
