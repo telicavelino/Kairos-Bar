@@ -4,6 +4,7 @@ import ctypes
 import ctypes.util
 import logging
 import os
+import sys
 
 LOGGER = logging.getLogger(__name__)
 
@@ -32,15 +33,17 @@ def _select_gnome_xwayland_for_dock() -> None:
         )
 
 
-_select_gnome_xwayland_for_dock()
+if sys.platform == "linux":
+    _select_gnome_xwayland_for_dock()
 
-# GTK4 Layer Shell must be loaded before GTK/GDK on Wayland when it is present.
-# It remains optional so X11 and compositors without Layer Shell need no package.
-_layer_shell_library = ctypes.util.find_library("gtk4-layer-shell")
-if _layer_shell_library:
-    try:
-        ctypes.CDLL(_layer_shell_library)
-    except OSError:
-        pass
+    # GTK4 Layer Shell must be loaded before GTK/GDK on Wayland when present.
+    # Keep this Linux-only so importing interface-independent core modules from
+    # the Windows Qt proof cannot trigger native Linux display integration.
+    _layer_shell_library = ctypes.util.find_library("gtk4-layer-shell")
+    if _layer_shell_library:
+        try:
+            ctypes.CDLL(_layer_shell_library)
+        except OSError:
+            pass
 
-__version__ = "0.1.0"
+__version__ = "0.1.7a1"

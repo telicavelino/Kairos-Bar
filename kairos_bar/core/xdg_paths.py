@@ -6,6 +6,7 @@ import logging
 import os
 from pathlib import Path
 import shutil
+import sys
 
 
 LOGGER = logging.getLogger(__name__)
@@ -21,15 +22,31 @@ def _xdg_home(variable: str, default: Path) -> Path:
     return default.expanduser()
 
 
+def _windows_home(variable: str, fallback: Path) -> Path:
+    configured = os.environ.get(variable, "").strip()
+    if configured:
+        path = Path(configured).expanduser()
+        if path.is_absolute():
+            return path
+        LOGGER.warning("Ignoring non-absolute %s value", variable)
+    return fallback.expanduser()
+
+
 def config_home() -> Path:
+    if sys.platform == "win32":
+        return _windows_home("APPDATA", Path.home() / "AppData" / "Roaming")
     return _xdg_home("XDG_CONFIG_HOME", Path.home() / ".config")
 
 
 def data_home() -> Path:
+    if sys.platform == "win32":
+        return _windows_home("LOCALAPPDATA", Path.home() / "AppData" / "Local")
     return _xdg_home("XDG_DATA_HOME", Path.home() / ".local" / "share")
 
 
 def cache_home() -> Path:
+    if sys.platform == "win32":
+        return _windows_home("LOCALAPPDATA", Path.home() / "AppData" / "Local") / "Cache"
     return _xdg_home("XDG_CACHE_HOME", Path.home() / ".cache")
 
 
@@ -114,7 +131,13 @@ def app_data_path(*parts: str, preserve_legacy: bool = False) -> Path:
 
 
 def user_special_directory(name: str) -> Path | None:
-    """Resolve a GLib XDG user directory without assuming it exists."""
+    """Resolve the platform's user directory without assuming it exists."""
+    if sys.platform == "win32":
+        if name == "DIRECTORY_DOCUMENTS":
+            configured = os.environ.get("USERPROFILE", "").strip()
+            base = Path(configured).expanduser() if configured else Path.home()
+            return base / "Documents"
+        return None
     try:
         from gi.repository import GLib
 

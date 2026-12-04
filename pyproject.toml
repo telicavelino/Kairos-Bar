@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "kairos-bar"
-version = "0.1.0"
-description = "A GTK productivity bar for Linux desktops"
+version = "0.1.7a1"
+description = "A cross-platform productivity dock with a local virtual companion"
 readme = "README.md"
 requires-python = ">=3.10"
 dependencies = ["numpy>=1.24"]
@@ -13,15 +13,21 @@ license = "GPL-3.0-or-later"
 license-files = ["LICENSE", "THIRD_PARTY_NOTICES.md"]
 
 [project.scripts]
-kairos-bar = "kairos_bar.core.application:main"
+kairos-bar = "kairos_bar.launcher:main"
+kairos-bar-windows = "kairos_bar.interface.qt.windows_application:main"
+
+[project.optional-dependencies]
+windows = ["PySide6-Essentials>=6.7,<6.10", "numpy>=1.24", "Pillow>=10.0", "PyInstaller>=6.10"]
 
 [tool.setuptools.packages.find]
-include = ["kairos_bar", "kairos_bar.core*", "kairos_bar.interface*"]
+include = ["kairos_bar", "kairos_bar.core*", "kairos_bar.interface*", "kairos_bar.platform*"]
 exclude = ["kairos_bar.tests_fase3*"]
 namespaces = false
 
 [tool.setuptools.package-data]
 "kairos_bar" = [
+  "assets/kairos_bar.ico",
+  "assets/kairos_bar_icon.png",
   "assets/icons/LICENSE",
   "assets/icons/ATTRIBUTION.md",
   "assets/icons/hicolor/index.theme",

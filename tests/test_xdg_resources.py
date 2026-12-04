@@ -25,6 +25,29 @@ class XdgPathsTests(unittest.TestCase):
                 self.assertEqual(xdg_paths.data_home(), home / ".local/share")
                 self.assertEqual(xdg_paths.cache_home(), home / ".cache")
 
+    def test_windows_paths_use_roaming_and_local_appdata(self):
+        with tempfile.TemporaryDirectory() as temp:
+            home = Path(temp)
+            roaming = home / "Roaming"
+            local = home / "Local"
+            with (
+                patch("kairos_bar.core.xdg_paths.Path.home", return_value=home),
+                patch("kairos_bar.core.xdg_paths.sys.platform", "win32"),
+                patch.dict(os.environ, {"APPDATA": str(roaming), "LOCALAPPDATA": str(local)}, clear=False),
+            ):
+                self.assertEqual(xdg_paths.config_home(), roaming)
+                self.assertEqual(xdg_paths.data_home(), local)
+                self.assertEqual(xdg_paths.cache_home(), local / "Cache")
+                self.assertEqual(xdg_paths.settings_file(), roaming / "kairos-bar/settings.json")
+                self.assertEqual(
+                    xdg_paths.app_data_path("kai", "personality.json"),
+                    local / "kairos-bar/kai/personality.json",
+                )
+                self.assertEqual(
+                    xdg_paths.default_conversion_directory(),
+                    home / "Documents/Kairos Bar/Conversions",
+                )
+
     def test_settings_migrate_without_deleting_legacy_file(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)

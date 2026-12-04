@@ -1,7 +1,7 @@
 """Priority queue for short, user-facing messages shown by Kai.
 
-This module is independent from GTK. Queue mutations are expected to happen on
-the application thread; worker callbacks must be marshalled with GLib.idle_add.
+This module is independent from the UI toolkit. Queue mutations are expected
+to happen on the application thread; worker callbacks must use its event loop.
 """
 
 from __future__ import annotations
@@ -57,7 +57,7 @@ class KaiMessageAction:
 
 @dataclass(frozen=True, slots=True)
 class KaiMessage:
-    """Immutable message payload shared by schedulers and the GTK adapter."""
+    """Immutable message payload shared by schedulers and UI adapters."""
 
     id: str
     category: KaiMessageCategory

@@ -11,13 +11,8 @@ import gi
 gi.require_version("Gio", "2.0")
 from gi.repository import Gio, GLib
 
+from kairos_bar.core.kairos_flow_profiles import DEFAULT_PROFILES, get_profiles
 
-DEFAULT_PROFILES = [
-    {"name": "Developer Mode", "modules": ["color_picker", "clipboard", "launcher", "timer", "media", "tools", "kairos_flow"]},
-    {"name": "Study Mode", "modules": ["timer", "reminders", "holy_touch", "bible", "tools", "kairos_flow"]},
-    {"name": "Creative Mode", "modules": ["color_picker", "media", "clipboard", "tools", "kairos_flow"]},
-    {"name": "Gaming Mode", "modules": ["media", "timer", "launcher", "kairos_flow"]},
-]
 
 CONTEXT_MATCHES = {
     "Developer Mode": ("code", "codium", "pycharm", "idea", "terminal", "konsole", "gnome-terminal"),
@@ -26,22 +21,6 @@ CONTEXT_MATCHES = {
     "Gaming Mode": ("steam", "lutris", "heroic", "gamescope"),
 }
 
-
-def get_profiles(settings) -> list[dict]:
-    stored = settings.get("flow_profiles", [])
-    profiles = stored if isinstance(stored, list) and stored else DEFAULT_PROFILES
-    valid = []
-    for item in profiles:
-        if not isinstance(item, dict) or not str(item.get("name", "")).strip():
-            continue
-        modules = item.get("modules", [])
-        if not isinstance(modules, list):
-            modules = []
-        module_list = list(dict.fromkeys(modules))
-        if "kairos_flow" not in module_list:
-            module_list.append("kairos_flow")
-        valid.append({"name": str(item["name"]).strip(), "modules": module_list})
-    return valid
 
 
 def active_x11_profile() -> str | None:

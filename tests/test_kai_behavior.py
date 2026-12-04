@@ -70,7 +70,7 @@ class KaiBehaviorTests(unittest.TestCase):
         worker.join(timeout=1.0)
 
         self.assertFalse(worker.is_alive())
-        self.assertEqual(errors, ["Kai behavior mapping must run on the GTK thread"])
+        self.assertEqual(errors, ["Kai behavior mapping must run on the owner thread"])
 
 
 if __name__ == "__main__":

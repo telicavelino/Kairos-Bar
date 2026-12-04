@@ -17,7 +17,9 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
+import time
 import zipfile
 from dataclasses import dataclass
 from functools import lru_cache
@@ -25,6 +27,44 @@ from pathlib import Path
 from typing import Callable
 
 from kairos_bar.interface.bar.kai_files import KaiFileType
+
+
+def _run_cancellable_process(
+    command: list[str],
+    *,
+    timeout: float,
+    cancel_event=None,
+) -> tuple[subprocess.CompletedProcess, bool]:
+    """Run a child process with short polling so UI cancellation is responsive."""
+    process = subprocess.Popen(
+        command,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+    )
+    started = time.monotonic()
+    while True:
+        if cancel_event is not None and cancel_event.is_set():
+            try:
+                process.terminate()
+            except OSError:
+                pass
+            try:
+                stdout, stderr = process.communicate(timeout=2)
+            except subprocess.TimeoutExpired:
+                process.kill()
+                stdout, stderr = process.communicate()
+            return subprocess.CompletedProcess(command, process.returncode, stdout, stderr), True
+        remaining = timeout - (time.monotonic() - started)
+        if remaining <= 0:
+            process.kill()
+            stdout, stderr = process.communicate()
+            raise subprocess.TimeoutExpired(command, timeout, output=stdout, stderr=stderr)
+        try:
+            stdout, stderr = process.communicate(timeout=min(0.1, remaining))
+            return subprocess.CompletedProcess(command, process.returncode, stdout, stderr), False
+        except subprocess.TimeoutExpired:
+            continue
 
 
 # ---------------------------------------------------------------------------
@@ -79,6 +119,68 @@ def _pillow_available() -> bool:
         return False
 
 
+def _svg_available() -> bool:
+    """Check the platform-native SVG rasterizer without network access."""
+    if sys.platform == "win32":
+        try:
+            from PySide6.QtSvg import QSvgRenderer  # noqa: F401
+            return True
+        except ImportError:
+            return False
+    try:
+        import gi
+        gi.require_version("GdkPixbuf", "2.0")
+        from gi.repository import GdkPixbuf
+        return any(item.get_name().lower() == "svg" for item in GdkPixbuf.Pixbuf.get_formats())
+    except (ImportError, ValueError):
+        return False
+
+
+def _load_svg_image(path: str, image_module):
+    """Rasterize SVG locally using QtSvg on Windows or GdkPixbuf on Linux."""
+    if sys.platform == "win32":
+        from PySide6.QtCore import Qt
+        from PySide6.QtGui import QImage, QPainter
+        from PySide6.QtSvg import QSvgRenderer
+
+        renderer = QSvgRenderer(path)
+        if not renderer.isValid():
+            raise ValueError("O ficheiro SVG não é válido ou não pode ser renderizado.")
+        size = renderer.defaultSize()
+        if size.isEmpty():
+            view_box = renderer.viewBoxF()
+            width = max(1, round(view_box.width()))
+            height = max(1, round(view_box.height()))
+        else:
+            width, height = size.width(), size.height()
+        if width > 4096 or height > 4096 or width * height > 16_777_216:
+            raise ValueError("As dimensões do SVG excedem o limite de segurança (4096 px).")
+        image = QImage(width, height, QImage.Format.Format_RGBA8888)
+        image.fill(Qt.GlobalColor.transparent)
+        painter = QPainter(image)
+        renderer.render(painter)
+        painter.end()
+        pixels = bytes(image.constBits())[: image.sizeInBytes()]
+        return image_module.frombytes(
+            "RGBA", (width, height), pixels, "raw", "RGBA", image.bytesPerLine(), 1
+        )
+
+    import gi
+    gi.require_version("GdkPixbuf", "2.0")
+    from gi.repository import GdkPixbuf
+
+    pixbuf = GdkPixbuf.Pixbuf.new_from_file(path)
+    width, height = pixbuf.get_width(), pixbuf.get_height()
+    channels = pixbuf.get_n_channels()
+    rowstride = pixbuf.get_rowstride()
+    mode = "RGBA" if pixbuf.get_has_alpha() else "RGB"
+    if channels != len(mode):
+        raise ValueError("O renderizador SVG devolveu um formato de pixels inesperado.")
+    return image_module.frombytes(
+        mode, (width, height), bytes(pixbuf.get_pixels()), "raw", mode, rowstride, 1
+    )
+
+
 def _libreoffice_binary() -> str | None:
     if os.path.exists("/usr/bin/libreoffice"):
         return "/usr/bin/libreoffice"
@@ -131,11 +233,12 @@ def _gstreamer_target_available(target: str) -> bool:
 # ---------------------------------------------------------------------------
 
 _IMAGE_CONVERSIONS: dict[str, list[str]] = {
-    ".png":  ["JPEG", "WEBP", "BMP"],
-    ".jpg":  ["PNG", "WEBP", "BMP"],
-    ".jpeg": ["PNG", "WEBP", "BMP"],
-    ".webp": ["PNG", "JPEG", "BMP"],
-    ".bmp":  ["PNG", "JPEG", "WEBP"],
+    ".png":  ["JPEG", "WEBP", "BMP", "ICO"],
+    ".jpg":  ["PNG", "WEBP", "BMP", "ICO"],
+    ".jpeg": ["PNG", "WEBP", "BMP", "ICO"],
+    ".webp": ["PNG", "JPEG", "BMP", "ICO"],
+    ".bmp":  ["PNG", "JPEG", "WEBP", "ICO"],
+    ".svg":  ["PNG", "JPEG", "WEBP", "BMP", "ICO"],
 }
 
 _DOCUMENT_CONVERSIONS: dict[str, list[str]] = {
@@ -165,6 +268,8 @@ def get_supported_output_formats(
     if file_type == KaiFileType.IMAGE:
         if not _pillow_available():
             return [], "Pillow"
+        if ext == ".svg" and not _svg_available():
+            return [], "QtSvg (PySide6)" if sys.platform == "win32" else "librsvg (GdkPixbuf SVG loader)"
         return list(_IMAGE_CONVERSIONS.get(ext, [])), None
 
     if file_type == KaiFileType.DOCUMENT:
@@ -193,7 +298,7 @@ def get_supported_output_formats(
 # ---------------------------------------------------------------------------
 
 class ImageConverter:
-    """Converte imagens (PNG, JPEG, WebP, BMP) usando Pillow."""
+    """Converte imagens raster e SVG usando Pillow e o renderizador SVG local."""
 
     OUTPUT_FORMATS_FOR = _IMAGE_CONVERSIONS
 
@@ -214,7 +319,7 @@ class ImageConverter:
                 format_out=target_fmt,
             )
 
-        out_ext_map = {"JPEG": ".jpg", "PNG": ".png", "WEBP": ".webp", "BMP": ".bmp"}
+        out_ext_map = {"JPEG": ".jpg", "PNG": ".png", "WEBP": ".webp", "BMP": ".bmp", "ICO": ".ico"}
         if target_fmt not in out_ext_map:
             return ConversionResult(
                 success=False,
@@ -228,7 +333,8 @@ class ImageConverter:
 
         try:
             os.makedirs(out_dir, exist_ok=True)
-            with Image.open(src_path) as img:
+            source_image = _load_svg_image(src_path, Image) if src_ext == ".svg" else Image.open(src_path)
+            with source_image as img:
                 img.load()
                 save_img = img
                 # JPEG e BMP padrão exigem modo sem canal alfa
@@ -244,6 +350,15 @@ class ImageConverter:
                     save_img = img.convert("RGB")
 
                 save_kwargs = {"quality": 92} if target_fmt in ("JPEG", "WEBP") else {}
+                if target_fmt == "ICO":
+                    rgba = img.convert("RGBA")
+                    scale = min(256 / rgba.width, 256 / rgba.height)
+                    size = (max(1, round(rgba.width * scale)), max(1, round(rgba.height * scale)))
+                    resized = rgba.resize(size, Image.Resampling.LANCZOS)
+                    canvas = Image.new("RGBA", (256, 256), (0, 0, 0, 0))
+                    canvas.alpha_composite(resized, ((256 - size[0]) // 2, (256 - size[1]) // 2))
+                    save_img = canvas
+                    save_kwargs["sizes"] = [(16, 16), (24, 24), (32, 32), (48, 48), (64, 64), (128, 128), (256, 256)]
                 save_img.save(out_path, format=target_fmt, **save_kwargs)
 
             if not os.path.exists(out_path) or os.path.getsize(out_path) == 0:
@@ -291,7 +406,9 @@ class DocumentConverter:
     OUTPUT_FORMATS_FOR = _DOCUMENT_CONVERSIONS
 
     @staticmethod
-    def convert(src_path: str, out_format: str, out_dir: str) -> ConversionResult:
+    def convert(
+        src_path: str, out_format: str, out_dir: str, cancel_event=None
+    ) -> ConversionResult:
         """Converte um documento para o formato de destino suportado."""
         src_ext = Path(src_path).suffix.lower()
         target_fmt = out_format.upper()
@@ -320,12 +437,14 @@ class DocumentConverter:
             )
 
         if src_ext == ".pdf" and target_fmt == "TXT":
-            return DocumentConverter._pdf_to_txt(src_path, out_dir)
+            return DocumentConverter._pdf_to_txt(src_path, out_dir, cancel_event)
 
-        return DocumentConverter._libreoffice_convert(src_path, src_ext, target_fmt, out_dir)
+        return DocumentConverter._libreoffice_convert(
+            src_path, src_ext, target_fmt, out_dir, cancel_event
+        )
 
     @staticmethod
-    def _pdf_to_txt(src_path: str, out_dir: str) -> ConversionResult:
+    def _pdf_to_txt(src_path: str, out_dir: str, cancel_event=None) -> ConversionResult:
         """Extrai texto de um PDF com pdftotext; falha se o PDF não tiver texto."""
         pdftotext = _pdftotext_binary()
         if not pdftotext:
@@ -339,12 +458,17 @@ class DocumentConverter:
 
         out_path = safe_output_path(src_path, out_dir, ".txt")
         try:
-            result = subprocess.run(
+            result, cancelled = _run_cancellable_process(
                 [pdftotext, "-enc", "UTF-8", src_path, out_path],
-                capture_output=True,
-                text=True,
                 timeout=30,
+                cancel_event=cancel_event,
             )
+            if cancelled:
+                try:
+                    os.unlink(out_path)
+                except OSError:
+                    pass
+                return ConversionResult(False, None, "Conversão cancelada.", ".pdf", "TXT")
         except subprocess.TimeoutExpired:
             return ConversionResult(
                 success=False,
@@ -417,7 +541,7 @@ class DocumentConverter:
 
     @staticmethod
     def _libreoffice_convert(
-        src_path: str, src_ext: str, target_fmt: str, out_dir: str
+        src_path: str, src_ext: str, target_fmt: str, out_dir: str, cancel_event=None
     ) -> ConversionResult:
         """Executa conversão de documento via LibreOffice headless em perfil isolado."""
         lo_binary = _libreoffice_binary()
@@ -447,7 +571,13 @@ class DocumentConverter:
                 src_path,
             ]
             try:
-                result = subprocess.run(cmd, capture_output=True, text=True, timeout=60)
+                result, cancelled = _run_cancellable_process(
+                    cmd, timeout=60, cancel_event=cancel_event
+                )
+                if cancelled:
+                    return ConversionResult(
+                        False, None, "Conversão cancelada.", src_ext, target_fmt
+                    )
             except subprocess.TimeoutExpired:
                 return ConversionResult(
                     success=False,
@@ -542,6 +672,7 @@ def _convert_video_gstreamer(
     target_fmt: str,
     out_path: str,
     progress_cb: Callable[[float], None] | None = None,
+    cancel_event=None,
 ) -> ConversionResult:
     """Transcode one video through GStreamer's decode/encode/mux pipeline."""
     src_ext = Path(src_path).suffix.lower()
@@ -644,6 +775,9 @@ def _convert_video_gstreamer(
     last_progress = -1
     try:
         while True:
+            if cancel_event is not None and cancel_event.is_set():
+                failure = "Conversão cancelada."
+                break
             message = bus.timed_pop_filtered(100 * gst.MSECOND, terminal)
             if message is not None:
                 if message.type == gst.MessageType.ERROR:
@@ -707,6 +841,7 @@ class VideoConverter:
         out_format: str,
         out_dir: str,
         progress_cb: Callable[[float], None] | None = None,
+        cancel_event=None,
     ) -> ConversionResult:
         """Converte um vídeo preservando resolução, proporção e áudio."""
         src_ext = Path(src_path).suffix.lower()
@@ -745,7 +880,7 @@ class VideoConverter:
                     format_out=target_fmt,
                 )
             return _convert_video_gstreamer(
-                src_path, target_fmt, out_path, progress_cb
+                src_path, target_fmt, out_path, progress_cb, cancel_event
             )
 
         duration_s = _probe_duration(ffmpeg, src_path)
@@ -768,6 +903,30 @@ class VideoConverter:
                 format_out=target_fmt,
             )
 
+        cancel_watcher = None
+        if cancel_event is not None:
+            import threading
+
+            def terminate_on_cancel() -> None:
+                while proc.poll() is None:
+                    if cancel_event.wait(0.1):
+                        try:
+                            proc.terminate()
+                            proc.wait(timeout=3)
+                        except Exception:
+                            try:
+                                proc.kill()
+                            except OSError:
+                                pass
+                        return
+
+            cancel_watcher = threading.Thread(
+                target=terminate_on_cancel,
+                name="kai-video-cancel",
+                daemon=True,
+            )
+            cancel_watcher.start()
+
         stderr_lines: list[str] = []
         if proc.stderr:
             for line in proc.stderr:
@@ -778,6 +937,18 @@ class VideoConverter:
                         progress_cb(min(1.0, elapsed / duration_s))
 
         proc.wait()
+        if cancel_watcher is not None:
+            cancel_watcher.join(timeout=0.2)
+
+        if cancel_event is not None and cancel_event.is_set():
+            if os.path.exists(out_path):
+                try:
+                    os.unlink(out_path)
+                except OSError:
+                    pass
+            return ConversionResult(
+                False, None, "Conversão cancelada.", src_ext, target_fmt
+            )
 
         if proc.returncode != 0:
             if os.path.exists(out_path):

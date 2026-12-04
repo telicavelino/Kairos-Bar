@@ -1,6 +1,19 @@
 # Kairos-Bar
 
-**Kairos Bar** é uma barra de produtividade para Linux construída com Python e GTK4. O código da aplicação vive no pacote `kairos_bar`; inclui janela adaptável, relógio, configurações persistentes e módulos de mídia, cores, timer e clipboard.
+> **Windows Alpha — 0.1.7a1**
+> The Windows port is experimental and still requires real Windows 11 validation. It now includes the Qt dock/AppBar, DWM Acrylic with opaque fallback, Kai interaction and movement, drag-and-drop conversion, Bible (Almeida 1911 offline), Holy Touch scheduling, notes, reminders, persistent timer/Pomodoro, text/image/file clipboard history, global media keys, screen Color Picker, manual Kairos Flow profiles, startup registration and preferences. Known limitations: media metadata/artwork and automatic Windows context detection are not implemented; document/video conversion requires compatible external tools; multi-monitor/DPI behavior, Acrylic rendering, packaging and startup must be validated on Windows 11. **Beta de testes: podem existir falhas e funcionalidades incompletas.**
+
+**Kairos Bar** é um projeto de dock de produtividade multiplataforma, construído em Python. A versão Linux usa GTK4 e a porta Windows usa Qt/PySide6. A versão Windows permanece Alpha; a versão Linux é distribuída como Beta. O código partilhado vive no pacote `kairos_bar`, incluindo o núcleo local do Kai.
+
+## Windows Alpha (experimental)
+
+A porta Windows usa Qt/PySide6 e a integração Win32/DWM. Consulte
+[`docs/windows-stage5-dock-shell.md`](docs/windows-stage5-dock-shell.md) para
+ver o estado real, requisitos, execução e limitações. O script
+`tools/windows/build_alpha.ps1` prepara uma pasta executável em Windows 11;
+não cria ainda um instalador certificado. A dependência gráfica usa
+`PySide6-Essentials` abaixo da versão 6.10 para evitar a dependência ICU
+ausente nas wheels Windows mais recentes.
 
 ## Requisitos
 
@@ -68,9 +81,9 @@ opaco e pode ser escolhida com opacidade no seletor ou introduzida em HEX
 opacas. Altura, tamanho dos ícones e comprimento são ajustáveis em tempo real e
 persistem após reiniciar. Os ícones são limitados pela altura útil da barra; o
 comprimento é limitado pelo espaço mínimo necessário ao conteúdo. Os botões da
-barra são transparentes. A integração de Glassmorphism/blur foi abandonada
-conforme decisão do utilizador; o modo de fundo configurável usa RGBA e não é
-apresentado como blur.
+barra são transparentes. A integração de Glassmorphism/blur foi abandonada para a interface GTK/Linux;
+o modo de fundo configurável usa RGBA e não é apresentado como blur. A porta
+Windows é independente e experimenta o Acrylic nativo do DWM, com fallback opaco.
 
 A localização predefinida das conversões usa o diretório `Documents` anunciado
 por GLib (`Documents/Kairos Bar/Conversions`). Se o ambiente não anunciar esse

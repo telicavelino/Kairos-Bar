@@ -1,7 +1,7 @@
 """Translate observed Kai-specific UI events into original network inputs.
 
-This module has no GTK, NumPy, desktop-monitoring, or text-input dependency.
-Only the click and drag events already handled by ``KaiWidget`` are mapped.
+This module has no UI toolkit, NumPy, desktop-monitoring, or text-input
+dependency. It maps only directly observed click and file-drag events.
 """
 
 from __future__ import annotations
@@ -14,7 +14,7 @@ POKE_PULSE_SECONDS = 0.20
 
 
 class KaiStimuli:
-    """Small, GTK-independent adapter for direct interactions with Kai."""
+    """Small, UI-independent adapter for direct interactions with Kai."""
 
     def __init__(self) -> None:
         self._poke_until = 0.0
@@ -36,7 +36,7 @@ class KaiStimuli:
         self._poke_intensity = max(self._poke_intensity, value)
 
     def set_file_dragging(self, active: bool) -> None:
-        """Reflect whether GTK currently reports a file dragged over Kai."""
+        """Reflect whether the active UI reports a file dragged over Kai."""
         self._dragging_file = bool(active)
 
     def snapshot(self, *, now: float | None = None) -> dict[str, float]:

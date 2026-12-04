@@ -10,7 +10,6 @@ Responsibilities are separated across:
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
 import math
 import random
 import time
@@ -24,9 +23,21 @@ from gi.repository import Gdk, Gio, GLib, Gtk
 
 from kairos_bar.core.kai_messages import KaiMessage, KaiMessageCategory
 from kairos_bar.core.kai_personality import KaiPettingTracker
+from kairos_bar.core.kai_expression_priority import (
+    KAI_UTILITY_PRIORITIES,
+    KaiExpressionPriority,
+)
 from kairos_bar.core.kai_stimuli import POKE_PULSE_SECONDS, KaiStimuli
-from kairos_bar.interface.bar.kai_behavior import KaiBehavior
-from kairos_bar.interface.bar.kai_movement import KaiIdleMovementPolicy, KaiMovement
+from kairos_bar.core.kai_behavior import KaiBehavior
+from kairos_bar.core.kai_movement import KaiIdleMovementPolicy, KaiMovement
+from kairos_bar.core.kai_state import (
+    EYE_SHAPES,
+    KaiConfig,
+    KaiState,
+    compute_scaled_metrics,
+    _lerp,
+    _lerp_shape,
+)
 from kairos_bar.interface.bar.kai_runtime import KaiBehaviorCoordinator, KaiRuntime
 
 if TYPE_CHECKING:
@@ -34,82 +45,6 @@ if TYPE_CHECKING:
 
 KAI_GREEN_HEX = "#1DB954"
 KAI_GREEN_RGB = (29 / 255.0, 185 / 255.0, 84 / 255.0)
-
-EYE_SHAPES: dict[str, dict[str, float]] = {
-    # Neutral: rounded square (w_ratio == h_ratio == 1.0)
-    "neutral": {"w_ratio": 1.0, "h_ratio": 1.0, "inner": 0.0, "outer": 0.0, "dy": 0.0},
-    # Incompatible drop: eyes closed into a clean horizontal rounded slit
-    "rejected": {"w_ratio": 1.05, "h_ratio": 0.16, "inner": 0.0, "outer": 0.0, "dy": 0.08},
-    # Subtle attentive/happy reaction during interaction
-    "interacting": {"w_ratio": 1.04, "h_ratio": 0.88, "inner": 0.0, "outer": 0.0, "dy": -0.06},
-    # Clear attentive eyes while dragging a file over Kai
-    "drag_hover": {"w_ratio": 1.16, "h_ratio": 1.16, "inner": 0.0, "outer": 0.0, "dy": -0.10},
-    # Neural expressions: use the same rounded-square eyes and Cairo geometry.
-    "surprised": {"w_ratio": 1.08, "h_ratio": 1.30, "inner": 0.0, "outer": 0.0, "dy": -0.04},
-    "attentive": {"w_ratio": 1.04, "h_ratio": 1.04, "inner": 0.0, "outer": 0.0, "dy": -0.04},
-    "happy": {"w_ratio": 1.10, "h_ratio": 0.78, "inner": 0.0, "outer": 0.0, "dy": -0.01},
-    "calm": {"w_ratio": 1.00, "h_ratio": 0.88, "inner": 0.0, "outer": 0.0, "dy": 0.02},
-    "sleepy": {"w_ratio": 1.00, "h_ratio": 0.48, "inner": 0.0, "outer": 0.0, "dy": 0.10},
-    "frustrated": {"w_ratio": 1.05, "h_ratio": 0.72, "inner": 0.24, "outer": 0.04, "dy": 0.02},
-    "melancholic": {"w_ratio": 1.00, "h_ratio": 0.82, "inner": 0.04, "outer": 0.20, "dy": 0.06},
-}
-
-
-def _lerp(current: float, target: float, factor: float) -> float:
-    return current + (target - current) * factor
-
-
-def _lerp_shape(
-    current: dict[str, float],
-    target: dict[str, float],
-    factor: float,
-) -> dict[str, float]:
-    """Interpolate eye shape parameters (adapted from Pestinha's lerp_shape)."""
-    return {key: _lerp(current[key], target[key], factor) for key in target}
-
-
-@dataclass(frozen=True)
-class KaiConfig:
-    """Adjustable dimensions for Kai inside the bar."""
-
-    width: int = 64
-    height: int = 42
-    eye_size: int = 16
-    eye_spacing: int = 10
-
-
-@dataclass
-class KaiState:
-    """Single source of truth for Kai's facial state."""
-
-    expression: str = "neutral"
-    current_shape: dict[str, float] = field(
-        default_factory=lambda: dict(EYE_SHAPES["neutral"])
-    )
-    target_shape: dict[str, float] = field(
-        default_factory=lambda: dict(EYE_SHAPES["neutral"])
-    )
-    blink_open: float = 1.0
-    mouth_open: float = 0.0
-    mouth_target: float = 0.0
-    tilt: float = 0.0
-    vertical_offset: float = 0.0
-
-    def set_expression(self, expression: str) -> None:
-        if expression not in EYE_SHAPES:
-            expression = "neutral"
-        self.expression = expression
-        self.target_shape = dict(EYE_SHAPES[expression])
-
-
-@dataclass(frozen=True)
-class _UtilityVisual:
-    expression: str
-    priority: int
-    sequence: int
-    mouth_target: float
-    expires_at: float | None
-
 
 class KaiRenderer:
     """Pure Cairo renderer for Kai. Draws only eyes and conditional mouth in #1DB954."""
@@ -130,19 +65,8 @@ class KaiRenderer:
     def compute_scaled_metrics(
         width: int, height: int, config: KaiConfig
     ) -> tuple[float, float]:
-        """Scale eye size and spacing uniformly so Kai fits without distorting eyes."""
-        avail_w = max(8.0, float(width) - 4.0)
-        avail_h = max(8.0, float(height) - 4.0)
-
-        req_eye = max(4.0, float(config.eye_size))
-        req_spacing = max(2.0, float(config.eye_spacing))
-
-        needed_w = 2.0 * req_eye + req_spacing
-        # Reserve enough vertical headroom for eyes + temporary mouth when opened
-        needed_h = req_eye * 1.55
-
-        scale = min(1.0, avail_w / needed_w, avail_h / needed_h)
-        return max(3.0, req_eye * scale), max(1.5, req_spacing * scale)
+        """Delegate the shared geometry calculation to Kai's core model."""
+        return compute_scaled_metrics(width, height, config)
 
     @classmethod
     def draw(
@@ -223,13 +147,7 @@ class KaiAnimator:
     FRAME_INTERVAL_MS = 16
     LERP_SPEED = 0.22
     STARTLE_LERP_SPEED = 0.38
-    UTILITY_PRIORITIES = {
-        "rejected": 100,
-        "processing": 90,
-        "drag": 90,
-        "completion": 70,
-        "temporary": 50,
-    }
+    UTILITY_PRIORITIES = dict(KAI_UTILITY_PRIORITIES)
 
     def __init__(
         self,
@@ -241,8 +159,7 @@ class KaiAnimator:
         self._on_redraw = on_redraw
         self._on_utility_override = on_utility_override
         self._utility_tokens: set[str] = set()
-        self._utility_visuals: dict[str, _UtilityVisual] = {}
-        self._utility_sequence = 0
+        self._expression_priority = KaiExpressionPriority()
         self._shape_lerp_speed = self.LERP_SPEED
         self._frame_timer_id: int | None = None
         self._blink_timer_id: int | None = None
@@ -275,8 +192,8 @@ class KaiAnimator:
         self._celebration_until = 0.0
         self.state.tilt = 0.0
         self.state.vertical_offset = 0.0
-        had_utility_visuals = bool(self._utility_visuals)
-        self._utility_visuals.clear()
+        had_utility_visuals = self._expression_priority.active
+        self._expression_priority.clear()
         if had_utility_visuals:
             self.state.mouth_target = 0.0
             self.state.set_expression("neutral")
@@ -295,11 +212,7 @@ class KaiAnimator:
 
     def has_utility_priority_at_least(self, priority: int) -> bool:
         """Report active visual operations that must outrank user interaction."""
-        threshold = max(0, int(priority))
-        return any(
-            visual.priority >= threshold
-            for visual in self._utility_visuals.values()
-        )
+        return self._expression_priority.has_priority_at_least(priority)
 
     def trigger_expression(self, expression: str, duration_ms: int | None = None) -> None:
         """Show a direct interaction above neural expressions for a short time."""
@@ -430,16 +343,15 @@ class KaiAnimator:
         mouth_target: float,
         duration_ms: int | None,
     ) -> None:
-        self._utility_sequence += 1
         expires_at = (
             time.monotonic() + max(1, int(duration_ms)) / 1000.0
             if duration_ms is not None and self._running
             else None
         )
-        self._utility_visuals[token] = _UtilityVisual(
-            expression=expression,
-            priority=priority,
-            sequence=self._utility_sequence,
+        self._expression_priority.set(
+            token,
+            expression,
+            priority,
             mouth_target=mouth_target,
             expires_at=expires_at,
         )
@@ -448,9 +360,9 @@ class KaiAnimator:
         self._schedule_utility_expiry()
 
     def _remove_utility_visual(self, token: str, *, schedule: bool = True) -> None:
-        if self._utility_visuals.pop(token, None) is None:
+        if not self._expression_priority.remove(token):
             return
-        if self._utility_visuals:
+        if self._expression_priority.active:
             self._render_highest_utility()
         else:
             self.state.mouth_target = 0.0
@@ -462,12 +374,9 @@ class KaiAnimator:
             self._schedule_utility_expiry()
 
     def _render_highest_utility(self) -> None:
-        if not self._utility_visuals:
+        visual = self._expression_priority.current
+        if visual is None:
             return
-        visual = max(
-            self._utility_visuals.values(),
-            key=lambda item: (item.priority, item.sequence),
-        )
         if self.state.expression != visual.expression:
             self.state.set_expression(visual.expression)
         if self.state.mouth_target != visual.mouth_target:
@@ -479,24 +388,16 @@ class KaiAnimator:
         self._cancel_revert()
         if not self._running:
             return
-        expiries = [
-            visual.expires_at
-            for visual in self._utility_visuals.values()
-            if visual.expires_at is not None
-        ]
-        if not expiries:
+        expires_at = self._expression_priority.next_expiry
+        if expires_at is None:
             return
-        delay_ms = max(1, round((min(expiries) - time.monotonic()) * 1000.0))
+        delay_ms = max(1, round((expires_at - time.monotonic()) * 1000.0))
         self._revert_timer_id = GLib.timeout_add(delay_ms, self._expire_utility_visuals)
 
     def _expire_utility_visuals(self) -> bool:
         self._revert_timer_id = None
         now = time.monotonic()
-        expired = [
-            token
-            for token, visual in self._utility_visuals.items()
-            if visual.expires_at is not None and visual.expires_at <= now
-        ]
+        expired = self._expression_priority.expired_tokens(now)
         for token in expired:
             self._remove_utility_visual(token, schedule=False)
         self._schedule_utility_expiry()
@@ -521,19 +422,11 @@ class KaiAnimator:
     def _on_revert_to_neutral(self) -> bool:
         self._revert_timer_id = None
         now = time.monotonic()
-        expiring = [
-            token
-            for token, visual in self._utility_visuals.items()
-            if visual.expires_at is not None and visual.expires_at <= now
-        ]
+        expiring = self._expression_priority.expired_tokens(now)
         # This public callback is also retained for backwards-compatible tests
         # that force the active timed utility to finish.
         if not expiring:
-            expiring = [
-                token
-                for token, visual in self._utility_visuals.items()
-                if visual.expires_at is not None
-            ]
+            expiring = self._expression_priority.timed_tokens()
         for token in expiring:
             self._remove_utility_visual(token, schedule=False)
         self._schedule_utility_expiry()

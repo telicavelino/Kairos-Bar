@@ -46,10 +46,10 @@ def _write_tmp(suffix: str, content: bytes) -> str:
 class TestIdentifyImages(unittest.TestCase):
     def test_all_four_image_formats_identified(self):
         samples = [
-            (".png", PNG_MAGIC, ["JPEG", "WEBP", "BMP"]),
-            (".jpg", JPEG_MAGIC, ["PNG", "WEBP", "BMP"]),
-            (".webp", WEBP_MAGIC, ["PNG", "JPEG", "BMP"]),
-            (".bmp", BMP_MAGIC, ["PNG", "JPEG", "WEBP"]),
+            (".png", PNG_MAGIC, ["JPEG", "WEBP", "BMP", "ICO"]),
+            (".jpg", JPEG_MAGIC, ["PNG", "WEBP", "BMP", "ICO"]),
+            (".webp", WEBP_MAGIC, ["PNG", "JPEG", "BMP", "ICO"]),
+            (".bmp", BMP_MAGIC, ["PNG", "JPEG", "WEBP", "ICO"]),
         ]
         for ext, data, expected_targets in samples:
             path = _write_tmp(ext, data)
@@ -61,6 +61,28 @@ class TestIdentifyImages(unittest.TestCase):
                 self.assertEqual(info.available_formats, expected_targets, msg=ext)
             finally:
                 os.unlink(path)
+
+    def test_svg_is_recognized_and_offers_raster_and_icon_outputs(self):
+        path = _write_tmp(
+            ".svg",
+            b'<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"></svg>',
+        )
+        try:
+            info = identify_file(path)
+            self.assertEqual(info.file_type, KaiFileType.IMAGE)
+            self.assertTrue(info.is_compatible)
+            self.assertEqual(info.available_formats, ["PNG", "JPEG", "WEBP", "BMP", "ICO"])
+        finally:
+            os.unlink(path)
+
+    def test_invalid_svg_root_is_rejected(self):
+        path = _write_tmp(".svg", b'<html>not svg</html>')
+        try:
+            info = identify_file(path)
+            self.assertEqual(info.file_type, KaiFileType.UNSUPPORTED)
+            self.assertFalse(info.is_compatible)
+        finally:
+            os.unlink(path)
 
     def test_invalid_webp_and_bmp_magic_rejected(self):
         for ext in (".webp", ".bmp", ".png", ".jpg"):

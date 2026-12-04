@@ -49,6 +49,28 @@ class KaiMovementTests(unittest.TestCase):
         self.assertAlmostEqual(movement.x, 900, places=2)
         self.assertEqual(movement.velocity, 0)
 
+    def test_file_drag_can_follow_across_the_entire_bar_and_runs_faster(self):
+        movement = self.make_movement([(450, 100)])
+        self.assertGreater(len(movement.segments), 1)
+
+        # File-drag mode temporarily removes toolbar obstacles.
+        movement.configure(1000, 60, [], clearance=0)
+        self.assertEqual(len(movement.segments), 1)
+        self.assertTrue(movement.request("file_drag", 900, running=True))
+        for _ in range(16):
+            movement.advance(0.016)
+
+        self.assertGreater(movement.x, 600)
+        self.assertEqual(movement.target_x, 900)
+        self.assertLessEqual(movement.x, 900)
+
+        # Leaving file-drag mode restores the normal collision boundaries.
+        movement.configure(1000, 60, [(450, 100)], clearance=0)
+        self.assertGreater(len(movement.segments), 1)
+        self.assertTrue(
+            any(segment.contains(movement.x) for segment in movement.segments)
+        )
+
     def test_run_is_faster_than_normal_motion(self):
         normal = self.make_movement()
         running = self.make_movement()

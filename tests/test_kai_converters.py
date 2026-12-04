@@ -3,6 +3,9 @@
 import os
 import shutil
 import tempfile
+import sys
+import threading
+import time
 import unittest
 import zipfile
 from pathlib import Path
@@ -16,6 +19,7 @@ from kairos_bar.interface.bar.kai_converters import (
     ImageConverter,
     VideoConverter,
     safe_output_path,
+    _run_cancellable_process,
 )
 
 
@@ -24,6 +28,25 @@ def _create_image(path: str, fmt: str) -> None:
     if fmt in ("JPEG", "BMP"):
         img = img.convert("RGB")
     img.save(path, format=fmt)
+
+
+class TestCancellableProcess(unittest.TestCase):
+    def test_cancellable_process_terminates_child_promptly(self):
+        cancel_event = threading.Event()
+        timer = threading.Timer(0.15, cancel_event.set)
+        timer.start()
+        started = time.monotonic()
+        try:
+            result, cancelled = _run_cancellable_process(
+                [sys.executable, "-c", "import time; time.sleep(10)"],
+                timeout=5,
+                cancel_event=cancel_event,
+            )
+        finally:
+            timer.cancel()
+        self.assertTrue(cancelled)
+        self.assertIsNotNone(result.returncode)
+        self.assertLess(time.monotonic() - started, 3.0)
 
 
 class TestSafeOutputPath(unittest.TestCase):
@@ -60,6 +83,30 @@ class TestImageConversions(unittest.TestCase):
                 self.assertIsNotNone(res.output_path)
                 self.assertTrue(os.path.exists(res.output_path or ""))
                 self.assertGreater(os.path.getsize(res.output_path or ""), 0)
+
+    def test_svg_converts_to_png_and_ico_when_native_renderer_is_available(self):
+        from kairos_bar.interface.bar.kai_converters import _svg_available
+        if not _svg_available():
+            self.skipTest("No local SVG renderer is installed")
+        source = os.path.join(self.tmp_dir, "kai.svg")
+        Path(source).write_text(
+            '<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32">'
+            '<rect width="32" height="32" fill="#1DB954"/></svg>',
+            encoding="utf-8",
+        )
+        for target in ("PNG", "ICO"):
+            result = ImageConverter.convert(source, target, self.out_dir)
+            self.assertTrue(result.success, msg=f"SVG->{target}: {result.error_message}")
+            with Image.open(result.output_path) as converted:
+                converted.verify()
+
+    def test_raster_image_can_be_converted_to_ico(self):
+        source = os.path.join(self.tmp_dir, "kai.png")
+        _create_image(source, "PNG")
+        result = ImageConverter.convert(source, "ICO", self.out_dir)
+        self.assertTrue(result.success, msg=result.error_message)
+        with Image.open(result.output_path) as converted:
+            self.assertEqual(converted.format, "ICO")
 
     def test_invalid_image_input_fails_gracefully(self):
         bad = os.path.join(self.tmp_dir, "corrupt.png")
