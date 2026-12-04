@@ -55,7 +55,7 @@ def build(target: str) -> Path:
         python_root = package_root / "usr" / "lib" / "python3" / "dist-packages"
         applications = package_root / "usr" / "share" / "applications"
         autostart = package_root / "etc" / "xdg" / "autostart"
-        app_icons = package_root / "usr" / "share" / "icons" / "hicolor" / "scalable" / "apps"
+        app_icon_root = package_root / "usr" / "share" / "icons" / "hicolor"
         docs = package_root / "usr" / "share" / "doc" / "kairos-bar"
         docs_subdir = docs / "docs"
         data_docs = package_root / "usr" / "share" / "kairos-bar"
@@ -64,7 +64,7 @@ def build(target: str) -> Path:
         python_root.mkdir(parents=True)
         applications.mkdir(parents=True)
         autostart.mkdir(parents=True)
-        app_icons.mkdir(parents=True)
+        app_icon_root.mkdir(parents=True)
         docs.mkdir(parents=True)
         docs_subdir.mkdir(parents=True)
 
@@ -76,7 +76,14 @@ def build(target: str) -> Path:
 
         shutil.copyfile(ROOT / "data" / "app.kairos.bar.desktop", applications / "app.kairos.bar.desktop")
         shutil.copyfile(ROOT / "data" / "kairos-bar-autostart.desktop", autostart / "kairos-bar.desktop")
-        shutil.copyfile(ROOT / "assets" / "app.kairos.bar.svg", app_icons / "app.kairos.bar.svg")
+        icon_source_root = ROOT / "assets" / "hicolor"
+        for icon_size in ("16x16", "24x24", "32x32", "48x48", "64x64", "128x128", "256x256", "512x512"):
+            source_icon = icon_source_root / icon_size / "apps" / "app.kairos.bar.png"
+            if not source_icon.is_file():
+                raise FileNotFoundError(f"Missing application icon asset: {source_icon}")
+            destination_icon = app_icon_root / icon_size / "apps" / source_icon.name
+            destination_icon.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(source_icon, destination_icon)
         shutil.copyfile(ROOT / "debian" / "copyright", docs / "copyright")
         shutil.copyfile(ROOT / "LICENSE", docs / "LICENSE")
         shutil.copyfile(ROOT / "THIRD_PARTY_NOTICES.md", docs / "THIRD_PARTY_NOTICES.md")

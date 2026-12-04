@@ -30,8 +30,12 @@ def build_productivity_module(module: str, settings):
     return _build_tools()
 
 
-def _enable_entry_focus(entry: Gtk.Entry) -> None:
-    """Activate the dock window before giving an entry keyboard focus on X11."""
+def _enable_entry_focus(entry: Gtk.Widget) -> None:
+    """Activate the dock on pointer/focus input, then focus the tool widget."""
+    entry.set_focusable(True)
+    if hasattr(entry, "set_focus_on_click"):
+        entry.set_focus_on_click(True)
+
     def focus_entry() -> None:
         root = entry.get_root()
         if isinstance(root, Gtk.Window):
@@ -40,7 +44,9 @@ def _enable_entry_focus(entry: Gtk.Entry) -> None:
         entry.grab_focus()
 
     focus = Gtk.EventControllerFocus()
-    focus.connect("enter", lambda *_args: focus_entry())
+    focus.connect("enter", lambda *_args: GLib.idle_add(
+        lambda: (focus_entry(), GLib.SOURCE_REMOVE)[1]
+    ))
     entry.add_controller(focus)
 
     click = Gtk.GestureClick()
@@ -78,6 +84,7 @@ def _build_reminders(settings):
     root.set_spacing(6)
 
     message = Gtk.Entry()
+    _enable_entry_focus(message)
     message.set_placeholder_text("Texto da notificação")
     root.append(message)
 
@@ -86,6 +93,7 @@ def _build_reminders(settings):
     )
     sched_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
     schedule = Gtk.Entry()
+    _enable_entry_focus(schedule)
     schedule.set_text(due_at.strftime("%Y-%m-%d %H:%M"))
     schedule.set_placeholder_text("AAAA-MM-DD HH:MM")
     schedule.set_tooltip_text("Data e hora local da notificação")
@@ -262,6 +270,7 @@ def notify_due_reminders(
 def _build_launcher():
     root = _section("Iniciador rápido")
     query = Gtk.SearchEntry()
+    _enable_entry_focus(query)
     query.set_placeholder_text("Aplicações, ficheiros e pastas")
     root.append(query)
     scrolled = Gtk.ScrolledWindow()

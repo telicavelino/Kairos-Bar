@@ -36,11 +36,12 @@ para saber o que foi efetivamente verificado em cada ambiente.
 
 ## Instalar
 
-Descarregue o DEB correspondente à base da distribuição e instale-o com o
-gestor de pacotes do sistema. Por exemplo:
+Descarregue o DEB correspondente à base da distribuição: o ficheiro com
+`noble` destina-se a Ubuntu/Zorin/Mint; o ficheiro com `trixie` destina-se a
+Debian/Parrot. Instale-o com o gestor de pacotes do sistema. Por exemplo:
 
 ```bash
-sudo apt install ./kairos-bar_0.1.6-1_all.deb
+sudo apt install ./kairos-bar_1.7.0~beta1-1_all-noble.deb
 ```
 
 APT instala as dependências declaradas no pacote a partir dos repositórios da

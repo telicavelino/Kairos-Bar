@@ -113,6 +113,7 @@ class KaiPopover(Gtk.Popover):
         self.set_can_focus(True)
         position = Gtk.PositionType.TOP if bar_position == "bottom" else Gtk.PositionType.BOTTOM
         self.set_position(position)
+        self._bar_position = bar_position
         self.set_parent(kai_widget)
         self.set_has_arrow(True)
         self.connect("closed", self._on_popover_closed)
@@ -148,7 +149,7 @@ class KaiPopover(Gtk.Popover):
         title_lbl.set_xalign(0)
         title_lbl.set_hexpand(True)
 
-        close_btn = Gtk.Button.new_from_icon_name("x-symbolic")
+        close_btn = Gtk.Button.new_from_icon_name("kairos-x-symbolic")
         close_btn.add_css_class("flat")
         close_btn.add_css_class("popover-close-button")
         close_btn.set_focus_on_click(False)
@@ -236,6 +237,17 @@ class KaiPopover(Gtk.Popover):
     # Páginas
     # ------------------------------------------------------------------
 
+    def update_position(self, bar_position: str) -> None:
+        """Move the Kai popover to the screen-facing side of the dock."""
+        if bar_position not in ("top", "bottom"):
+            return
+        self._bar_position = bar_position
+        self.set_position(
+            Gtk.PositionType.TOP
+            if bar_position == "bottom"
+            else Gtk.PositionType.BOTTOM
+        )
+
     def _build_idle_page(self) -> Gtk.Box:
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
         box.set_halign(Gtk.Align.CENTER)
@@ -251,7 +263,7 @@ class KaiPopover(Gtk.Popover):
         box.append(lbl)
 
         hint = Gtk.Label(
-            label="PNG · JPEG · WebP · BMP\nPDF · DOCX · ODT · TXT\nMP4 · WebM · MKV · AVI"
+            label="PNG · JPEG · WebP · BMP · ICO\nPDF · DOCX · ODT · TXT\nMP4 · WebM · MKV · AVI"
         )
         hint.add_css_class("dim-label")
         hint.set_justify(Gtk.Justification.CENTER)
@@ -322,7 +334,7 @@ class KaiPopover(Gtk.Popover):
 
         self._convert_button = Gtk.Button(label="Converter")
         self._convert_button.set_focus_on_click(False)
-        self._convert_button.add_css_class("suggested-action")
+        self._convert_button.add_css_class("convert-action-button")
         self._convert_button.set_halign(Gtk.Align.FILL)
         self._convert_button.connect("clicked", self._on_convert_clicked)
         outer.append(self._convert_button)
@@ -439,6 +451,7 @@ class KaiPopover(Gtk.Popover):
         first_btn: Gtk.ToggleButton | None = None
         for fmt in formats:
             btn = Gtk.ToggleButton(label=fmt)
+            btn.add_css_class("format-option-button")
             btn.set_focus_on_click(False)
             if first_btn is None:
                 first_btn = btn

@@ -33,7 +33,7 @@ class KaiFileType(Enum):
 # Mapeamentos de extensão → tipo
 # ---------------------------------------------------------------------------
 
-_IMAGE_EXTENSIONS: frozenset[str] = frozenset({".png", ".jpg", ".jpeg", ".webp", ".bmp"})
+_IMAGE_EXTENSIONS: frozenset[str] = frozenset({".png", ".jpg", ".jpeg", ".webp", ".bmp", ".svg"})
 _VIDEO_EXTENSIONS: frozenset[str] = frozenset({".mp4", ".webm", ".mkv", ".avi"})
 _DOCUMENT_EXTENSIONS: frozenset[str] = frozenset({".pdf", ".docx", ".odt", ".txt"})
 
@@ -98,7 +98,7 @@ def _check_magic(path: str, extension: str) -> str | None:
     """Valida a assinatura binária ou estrutura básica do ficheiro."""
     try:
         with open(path, "rb") as fh:
-            header = fh.read(1024)
+            header = fh.read(4096)
     except OSError as exc:
         return f"Não foi possível ler o ficheiro: {exc}"
 
@@ -114,6 +114,9 @@ def _check_magic(path: str, extension: str) -> str | None:
     elif extension == ".webp":
         if len(header) < 12 or header[:4] != b"RIFF" or header[8:12] != b"WEBP":
             return "Conteúdo não corresponde a uma imagem WebP válida."
+    elif extension == ".svg":
+        if b"<svg" not in header.lower():
+            return "Conteúdo não corresponde a uma imagem SVG válida."
     elif extension == ".pdf":
         if not header.startswith(_MAGIC_PDF):
             return "Conteúdo não corresponde a um documento PDF válido."

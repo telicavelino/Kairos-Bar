@@ -155,6 +155,32 @@ class KairosBarWindow(Gtk.ApplicationWindow):
         except GLib.Error:
             pass
         self.add_css_class("kairos-main-window")
+        # The Tahoe GTK theme styles every window with padding and rounded
+        # corners. Keep those rules off the dock without changing popovers.
+        self._window_isolation_css = Gtk.CssProvider()
+        self._window_isolation_css.load_from_data(
+            b"""
+            window.kairos-main-window,
+            window.kairos-main-window.background {
+                padding: 0;
+                margin: 0;
+                border: none;
+                border-radius: 0;
+                box-shadow: none;
+                outline: none;
+            }
+            .kairos-main-window .kairos-panel {
+                border: none;
+                border-radius: 0;
+                box-shadow: none;
+            }
+            """
+        )
+        Gtk.StyleContext.add_provider_for_display(
+            self.get_display(),
+            self._window_isolation_css,
+            Gtk.STYLE_PROVIDER_PRIORITY_USER + 1,
+        )
         self.window_manager = WindowManager(self)
         self._toolbar_icons: list[Gtk.Image] = []
         self._media_control_icons: list[Gtk.Image] = []
@@ -169,6 +195,7 @@ class KairosBarWindow(Gtk.ApplicationWindow):
         self._movement_geometry_stable_count = 0
         self._clock_source_id = 0
         self._media_poll_source_id = 0
+        self._work_area_poll_source_id = 0
         self._shutdown = False
         self._media_text_css = Gtk.CssProvider()
         Gtk.StyleContext.add_provider_for_display(
@@ -224,6 +251,7 @@ class KairosBarWindow(Gtk.ApplicationWindow):
         root.append(self.clock)
 
         settings_button = self._icon_button("cog-symbolic", "Configurações")
+        settings_button.add_css_class("preferences-anchor")
         settings_button.connect("clicked", self._toggle_preferences_window)
         root.append(settings_button)
 
@@ -277,11 +305,36 @@ class KairosBarWindow(Gtk.ApplicationWindow):
         self._apply_theme(self.theme_manager.theme, persist=False)
         self._update_clock()
         self.apply_dimensions()
+        # EWMH work-area hints can settle after the panel is first mapped.
+        if self.window_manager.supports_x11():
+            self._work_area_poll_source_id = GLib.timeout_add_seconds(
+                3, self._poll_work_area_position
+            )
         self._clock_source_id = GLib.timeout_add_seconds(1, self._update_clock)
         if self.media_player is not None:
             self._media_poll_source_id = GLib.timeout_add_seconds(
                 1, self._poll_media_position
             )
+
+    def _poll_work_area_position(self) -> bool:
+        if self._shutdown or not self.get_realized():
+            self._work_area_poll_source_id = 0
+            return GLib.SOURCE_REMOVE
+        if self.window_manager.supports_x11():
+            self.window_manager.configure_dock(
+                str(self.settings.get("position", "bottom")),
+                width_percent=self._read_bounded_setting(
+                    "bar_width_percent",
+                    MIN_BAR_WIDTH_PERCENT,
+                    MAX_BAR_WIDTH_PERCENT,
+                    5,
+                ),
+                height=self._read_bounded_setting(
+                    "bar_height", MIN_BAR_HEIGHT, MAX_BAR_HEIGHT, 2
+                ),
+                minimum_width=self._minimum_content_width(),
+            )
+        return GLib.SOURCE_CONTINUE
 
     def _on_window_mapped_for_movement(self, _window) -> None:
         self._connect_surface_layout_signal()
@@ -440,7 +493,11 @@ class KairosBarWindow(Gtk.ApplicationWindow):
         if self._movement_geometry_source:
             GLib.source_remove(self._movement_geometry_source)
             self._movement_geometry_source = 0
-        for name in ("_clock_source_id", "_media_poll_source_id"):
+        for name in (
+            "_clock_source_id",
+            "_media_poll_source_id",
+            "_work_area_poll_source_id",
+        ):
             source_id = getattr(self, name, 0)
             if source_id:
                 GLib.source_remove(source_id)
@@ -486,6 +543,8 @@ class KairosBarWindow(Gtk.ApplicationWindow):
 
     def _icon_button(self, icon_name: str, label: str) -> Gtk.Button:
         button = Gtk.Button()
+        # Toolbar clicks must not leave GTK keyboard-focus decoration behind.
+        button.set_focus_on_click(False)
         image = Gtk.Image.new_from_icon_name(icon_name)
         image.set_valign(Gtk.Align.CENTER)
         image.add_css_class("module-icon")
@@ -973,6 +1032,22 @@ class KairosBarWindow(Gtk.ApplicationWindow):
         heading.set_valign(Gtk.Align.CENTER)
         header.append(heading)
 
+        close_button = Gtk.Button()
+        close_button.add_css_class("settings-close-button")
+        close_button.set_focus_on_click(False)
+        close_button.set_halign(Gtk.Align.END)
+        close_button.set_valign(Gtk.Align.CENTER)
+        close_button.set_tooltip_text("Fechar preferências")
+        close_button.update_property(
+            [Gtk.AccessibleProperty.LABEL], ["Fechar preferências"]
+        )
+        close_icon = Gtk.Image.new_from_icon_name("kairos-x-symbolic")
+        close_icon.set_pixel_size(16)
+        close_icon.add_css_class("settings-close-icon")
+        close_button.set_child(close_icon)
+        close_button.connect("clicked", self._close_preferences_popover)
+        header.append(close_button)
+
         quit_button = Gtk.Button()
         quit_button.add_css_class("settings-quit-button")
         quit_button.set_focus_on_click(False)
@@ -1163,9 +1238,11 @@ class KairosBarWindow(Gtk.ApplicationWindow):
         )
 
         reset_bg_button = Gtk.Button()
+        reset_bg_button.add_css_class("reset-background-color-button")
         reset_bg_button.set_focus_on_click(False)
         reset_bg_button.set_tooltip_text("Repor cor padrão do tema")
-        reset_bg_icon = Gtk.Image.new_from_icon_name("rotate-ccw-symbolic")
+        reset_bg_icon = Gtk.Image.new_from_icon_name("kairos-rotate-ccw-symbolic")
+        reset_bg_icon.add_css_class("reset-background-color-icon")
         reset_bg_icon.set_pixel_size(14)
         reset_bg_button.set_child(reset_bg_icon)
         reset_bg_button.connect("clicked", self._on_reset_background_color)
@@ -1608,11 +1685,35 @@ class KairosBarWindow(Gtk.ApplicationWindow):
         self._update_dimension_value_labels()
 
     def _toggle_preferences_window(self, _button: Gtk.Button) -> None:
-        if self._preferences_window.get_visible():
-            self._preferences_window.popdown()
-        else:
-            self._preferences_window.get_parent().add_css_class("popover-open")
-            self._preferences_window.popup()
+        """Toggle preferences from its stable toolbar anchor."""
+        preferences = self._preferences_window
+        anchor = self._settings_button
+        if preferences.get_visible():
+            preferences.popdown()
+            return
+
+        # A Gtk.Popover must remain parented to a widget in the mapped window.
+        # Repair the anchor if another lifecycle operation detached it.
+        if preferences.get_parent() != anchor:
+            parent = preferences.get_parent()
+            if parent is not None:
+                preferences.unparent()
+            preferences.set_parent(anchor)
+
+        if anchor.get_root() != self:
+            LOGGER.warning("Cannot open preferences: toolbar anchor is not rooted")
+            return
+
+        self.present()
+        preferences.popup()
+        if not preferences.get_visible():
+            LOGGER.warning("GTK did not present the preferences popover")
+
+    def _close_preferences_popover(self, _button: Gtk.Button) -> None:
+        """Close the preferences popover without exiting Kairos Bar."""
+        preferences = getattr(self, "_preferences_window", None)
+        if preferences is not None:
+            preferences.popdown()
 
     def _close_application(self, _button: Gtk.Button) -> None:
         application = self.get_application()
@@ -1694,6 +1795,29 @@ class KairosBarWindow(Gtk.ApplicationWindow):
             self._active_notes_controller = None
         if hasattr(self, "_kai_dialog"):
             self._kai_dialog.update_position(position)
+        if hasattr(self, "_kai_popover"):
+            self._kai_popover.update_position(position)
+        if hasattr(self, "_preferences_window"):
+            self._preferences_window.set_position(
+                Gtk.PositionType.BOTTOM
+                if position == "top"
+                else Gtk.PositionType.TOP
+            )
+        for button in self._module_widgets.values():
+            module_popover = getattr(button, "_kairos_module_popover", None)
+            if module_popover is not None:
+                module_popover.set_position(
+                    Gtk.PositionType.BOTTOM
+                    if position == "top"
+                    else Gtk.PositionType.TOP
+                )
+            media_popover = getattr(button, "_kairos_media_popover", None)
+            if media_popover is not None:
+                media_popover.set_position(
+                    Gtk.PositionType.BOTTOM
+                    if position == "top"
+                    else Gtk.PositionType.TOP
+                )
         self.apply_dimensions()
 
     def present_kai_message(self, message: KaiMessage) -> None:

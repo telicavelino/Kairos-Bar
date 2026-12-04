@@ -169,10 +169,26 @@ def build_theme_css(
     panel_muted = panel_muted or muted
 
     return f"""
+/* Keep the dock window independent from desktop GTK theme decorations. */
+window.kairos-main-window,
+window.kairos-main-window.background {{
+    background-color: {panel};
+    background-image: none;
+    border: none;
+    border-radius: 0;
+    box-shadow: none;
+    outline: none;
+    padding: 0;
+    margin: 0;
+}}
+
 /* One palette provider owns theme colors and interactive button states. */
 .kairos-panel {{
     background-color: {panel};
     background-image: none;
+    border: none;
+    border-radius: 0;
+    box-shadow: none;
     color: {panel_text};
 }}
 .kairos-panel label,
@@ -356,7 +372,7 @@ popover.module-popover textview:focus {{
     background-image: none;
     border: none;
     box-shadow: none;
-    transition: color 140ms ease, background-color 140ms ease;
+    transition: color 140ms ease, background-color 140ms ease, opacity 90ms ease-out;
 }}
 popover.kairos-preferences-popover button,
 popover.module-popover button,
@@ -369,7 +385,7 @@ popover.kai-dialog button {{
     background-image: none;
     border: none;
     box-shadow: none;
-    transition: color 140ms ease, background-color 140ms ease;
+    transition: color 140ms ease, background-color 140ms ease, opacity 90ms ease-out;
 }}
 .kairos-preferences-window button:active,
 popover.kairos-preferences-popover button:active,
@@ -380,6 +396,17 @@ popover.music-player-popover button:active,
 popover.kai-dialog button:active {{
     color: {accent_text};
     background-color: {accent};
+}}
+/* A brief opacity dip gives every button a tactile press without moving layout. */
+.kairos-panel button:active,
+.kairos-preferences-window button:active,
+popover.kairos-preferences-popover button:active,
+popover.module-popover button:active,
+popover.color-chooser-popover button:active,
+popover.kai-popover button:active,
+popover.music-player-popover button:active,
+popover.kai-dialog button:active {{
+    opacity: 0.76;
 }}
 .kairos-preferences-window button:checked,
 popover.kairos-preferences-popover button:checked,
@@ -429,15 +456,67 @@ popover.module-popover button.tools-tab-btn:not(:checked),
 popover.module-popover button.tools-tab-btn:not(:checked):hover {{
     color: {text};
     background-color: transparent;
+    background-image: none;
 }}
-popover.module-popover button.tools-tab-btn:not(:checked):hover {{
-    color: {accent};
-}}
-popover.module-popover .tools-tab-bar button.tools-tab-btn:checked,
-popover.module-popover .tools-tab-bar button.tools-tab-btn:checked:hover {{
-    color: {accent_text};
-    background-color: transparent;
+popover.module-popover button.tools-tab-btn:checked,
+popover.module-popover button.tools-tab-btn:checked:hover {{
+    color: #000000;
+    background-color: {accent};
+    background-image: none;
     font-weight: 700;
+}}
+popover.module-popover button.tools-tab-btn:checked label,
+popover.module-popover button.tools-tab-btn:checked:hover label {{
+    color: #000000;
+}}
+
+/* Converter: white by default; green hover with permanently black text. */
+popover.kai-popover button.convert-action-button,
+popover.kai-popover button.convert-action-button:disabled,
+popover.kai-popover button.convert-action-button:active,
+popover.kai-popover button.convert-action-button:focus {{
+    color: #000000;
+    background-color: #FFFFFF;
+    background-image: none;
+    border: 1px solid #FFFFFF;
+    box-shadow: none;
+}}
+popover.kai-popover button.convert-action-button label {{
+    color: #000000;
+}}
+popover.kai-popover button.convert-action-button:not(:disabled):hover {{
+    color: #000000;
+    background-color: {accent};
+    background-image: none;
+    border: 1px solid {accent};
+    box-shadow: none;
+}}
+popover.kai-popover button.convert-action-button:not(:disabled):hover label {{
+    color: #000000;
+}}
+
+/* Format choices only change appearance when selected, never on hover. */
+popover.kai-popover button.format-option-button,
+popover.kai-popover button.format-option-button:hover,
+popover.kai-popover button.format-option-button:active {{
+    color: {text};
+    background-color: transparent;
+    background-image: none;
+    border: none;
+    box-shadow: none;
+}}
+popover.kai-popover button.format-option-button:checked,
+popover.kai-popover button.format-option-button:checked:hover,
+popover.kai-popover button.format-option-button:checked:active {{
+    color: #000000;
+    background-color: {accent};
+    background-image: none;
+    border: none;
+    box-shadow: none;
+}}
+popover.kai-popover button.format-option-button:checked label,
+popover.kai-popover button.format-option-button:checked:hover label {{
+    color: #000000;
 }}
 button.theme-toggle-btn:checked {{
     color: {accent_text};
@@ -470,16 +549,22 @@ popover.module-popover .launcher-results row:hover {{
 popover.module-popover .notes-list-row:hover label {{
     color: {accent_text};
 }}
-popover.module-popover .clipboard-entry-row:hover {{
-    color: #000000;
+popover.module-popover .clipboard-entry-row:hover,
+popover.module-popover .clipboard-entry-row.clipboard-entry-hover,
+popover.module-popover .clipboard-entry-hover-target:hover,
+popover.module-popover .clipboard-entry-hover-target.clipboard-entry-hover {{
+    color: {accent_text};
     background-color: {accent};
+    background-image: none;
 }}
 popover.module-popover .clipboard-entry-row:hover .clipboard-entry-text,
-popover.module-popover .clipboard-entry-row:hover .clipboard-entry-time {{
-    color: #000000;
-}}
-popover.module-popover .clipboard-entry-row:hover button.clipboard-icon-btn image {{
-    color: #000000;
+popover.module-popover .clipboard-entry-row:hover .clipboard-entry-time,
+popover.module-popover .clipboard-entry-row:hover image,
+popover.module-popover .clipboard-entry-row:hover button.clipboard-icon-btn image,
+popover.module-popover .clipboard-entry-row.clipboard-entry-hover .clipboard-entry-text,
+popover.module-popover .clipboard-entry-row.clipboard-entry-hover .clipboard-entry-time,
+popover.module-popover .clipboard-entry-row.clipboard-entry-hover image {{
+    color: {accent_text};
 }}
 
 popover.music-player-popover .music-player-controls button,
@@ -561,12 +646,31 @@ popover.kairos-preferences-popover .prefs-sliders-grid scale > trough > slider {
 .kairos-panel button.taskbar-control.popover-open image.toolbar-icon {{
     color: {accent};
 }}
+/* Preferences keeps its gear glyph stable while its popover is open. */
+.kairos-panel button.preferences-anchor.popover-open image.toolbar-icon {{
+    color: {panel_text};
+}}
+.kairos-panel button.preferences-anchor.popover-open:not(:disabled):hover image.toolbar-icon,
+.kairos-panel button.preferences-anchor.popover-open:active image.toolbar-icon {{
+    color: {panel_text};
+}}
+
+/* Never let desktop-theme focus rings become square green button frames. */
+.kairos-panel button.taskbar-control:focus,
+.kairos-panel button.taskbar-control:focus-visible {{
+    outline: none;
+    outline-offset: 0;
+    border: none;
+    box-shadow: none;
+    background-color: transparent;
+    background-image: none;
+}}
 
 /* Popover controls retain their green filled hover, with black/contrast inner text & icons. */
-popover.kairos-preferences-popover button:not(.settings-quit-button):not(.color-swatch-btn):not(:disabled):hover,
-popover.module-popover button:not(.tools-tab-btn):not(.flow-apply-btn):not(.flow-del-btn):not(.clipboard-delete-btn):not(.music-player-play-button):not(:disabled):hover,
+popover.kairos-preferences-popover button:not(.settings-quit-button):not(.settings-close-button):not(.reset-background-color-button):not(.color-swatch-btn):not(:disabled):hover,
+popover.module-popover button:not(.tools-tab-btn):not(.convert-action-button):not(.format-option-button):not(.flow-apply-btn):not(.flow-del-btn):not(.clipboard-delete-btn):not(.music-player-play-button):not(:disabled):hover,
 popover.color-chooser-popover button:not(:disabled):hover,
-popover.kai-popover button:not(:disabled):hover,
+popover.kai-popover button:not(.popover-close-button):not(.convert-action-button):not(:disabled):hover,
 popover.music-player-popover button:not(.music-player-play-button):not(:disabled):hover,
 popover.kai-dialog button:not(:disabled):hover {{
     color: {accent_text};
@@ -574,14 +678,14 @@ popover.kai-dialog button:not(:disabled):hover {{
     background-image: none;
     border: none;
 }}
-popover.kairos-preferences-popover button:not(.settings-quit-button):not(.color-swatch-btn):hover image,
-popover.kairos-preferences-popover button:not(.settings-quit-button):not(.color-swatch-btn):hover label,
-popover.module-popover button:not(.tools-tab-btn):not(.flow-apply-btn):not(.flow-del-btn):not(.clipboard-delete-btn):not(.music-player-play-button):hover image,
-popover.module-popover button:not(.tools-tab-btn):not(.flow-apply-btn):not(.flow-del-btn):not(.clipboard-delete-btn):not(.music-player-play-button):hover label,
+popover.kairos-preferences-popover button:not(.settings-quit-button):not(.settings-close-button):not(.reset-background-color-button):not(.color-swatch-btn):hover image,
+popover.kairos-preferences-popover button:not(.settings-quit-button):not(.settings-close-button):not(.reset-background-color-button):not(.color-swatch-btn):hover label,
+popover.module-popover button:not(.tools-tab-btn):not(.convert-action-button):not(.format-option-button):not(.flow-apply-btn):not(.flow-del-btn):not(.clipboard-delete-btn):not(.music-player-play-button):hover image,
+popover.module-popover button:not(.tools-tab-btn):not(.convert-action-button):not(.format-option-button):not(.flow-apply-btn):not(.flow-del-btn):not(.clipboard-delete-btn):not(.music-player-play-button):hover label,
 popover.color-chooser-popover button:hover image,
 popover.color-chooser-popover button:hover label,
-popover.kai-popover button:hover image,
-popover.kai-popover button:hover label,
+popover.kai-popover button:not(.popover-close-button):not(.convert-action-button):hover image,
+popover.kai-popover button:not(.popover-close-button):not(.convert-action-button):hover label,
 popover.music-player-popover button:not(.music-player-play-button):hover image,
 popover.kai-dialog button:hover image,
 popover.kai-dialog button:hover label,
@@ -598,6 +702,44 @@ popover.kairos-preferences-popover button.settings-quit-button:hover,
 popover.kairos-preferences-popover button.settings-quit-button:hover image {{
     color: {danger_fg};
     background-color: transparent;
+}}
+
+/* These controls follow the Kairos rule: only the Lucide icon changes on hover. */
+popover.kairos-preferences-popover button.settings-close-button,
+popover.kairos-preferences-popover button.reset-background-color-button,
+popover.kai-popover button.popover-close-button {{
+    color: {text};
+    background-color: transparent;
+    background-image: none;
+    border: none;
+    box-shadow: none;
+}}
+popover.kairos-preferences-popover button.settings-close-button:hover,
+popover.kairos-preferences-popover button.reset-background-color-button:hover,
+popover.kai-popover button.popover-close-button:hover {{
+    color: {accent};
+    background-color: transparent;
+    background-image: none;
+    border: none;
+    box-shadow: none;
+}}
+popover.kairos-preferences-popover button.settings-close-button:hover image,
+popover.kairos-preferences-popover button.reset-background-color-button:hover image,
+popover.kai-popover button.popover-close-button:hover image {{
+    color: {accent};
+}}
+/* Give Kai's flat close control explicit priority over GTK theme hover styling. */
+popover.kai-popover button.flat.popover-close-button,
+popover.kai-popover button.flat.popover-close-button:hover,
+popover.kai-popover button.flat.popover-close-button:active {{
+    color: {text};
+    background-color: transparent;
+    background-image: none;
+    border: none;
+    box-shadow: none;
+}}
+popover.kai-popover button.flat.popover-close-button:hover image {{
+    color: {accent};
 }}
 popover.kairos-preferences-popover button.color-swatch-btn:hover {{
     background-color: transparent;

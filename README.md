@@ -1,5 +1,8 @@
 # Kairos-Bar
 
+> **Linux Beta — 1.7.0 Beta 1**
+> Esta versão é uma beta pública para testes. A compatibilidade gráfica e a instalação devem ser confirmadas nos ambientes indicados na matriz de validação.
+
 **Kairos Bar** é uma barra de produtividade para Linux construída com Python e GTK4. O código da aplicação vive no pacote `kairos_bar`; inclui janela adaptável, relógio, configurações persistentes e módulos de mídia, cores, timer e clipboard.
 
 ## Requisitos

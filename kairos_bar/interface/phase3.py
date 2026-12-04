@@ -49,6 +49,7 @@ def make_module_popover(
     media_player,
     *,
     bar_height: int = 56,
+    bar_position: str = "bottom",
     on_color_selected=None,
     on_profile_selected=None,
     on_bible_read=None,
@@ -65,6 +66,12 @@ def make_module_popover(
             current.popup()
             return current
     popover = Gtk.Popover()
+    popover.set_autohide(True)
+    popover.set_position(
+        Gtk.PositionType.BOTTOM
+        if bar_position == "top"
+        else Gtk.PositionType.TOP
+    )
     popover.add_css_class("module-popover")
     if module == "clipboard":
         popover.add_css_class("clipboard-popover")
@@ -147,6 +154,7 @@ def make_module_popover(
             popover.popdown() or True if keyval == Gdk.KEY_Escape else False
         ),
     )
+    key_ctrl.set_propagation_phase(Gtk.PropagationPhase.CAPTURE)
     popover.add_controller(key_ctrl)
 
     def on_closed(popup) -> None:
@@ -556,6 +564,8 @@ def _build_timer(timer, bar_height: int = 56) -> tuple[Gtk.Widget, object]:
     content.append(status_label)
 
     duration = Gtk.SpinButton.new_with_range(1, 180, 1)
+    from kairos_bar.interface.phase4 import _enable_entry_focus
+    _enable_entry_focus(duration)
     duration.set_value(25)
     duration.set_tooltip_text("Duração personalizada em minutos")
     content.append(duration)
@@ -687,6 +697,8 @@ def _build_clipboard(manager) -> tuple[Gtk.Widget, Callable[[], None]]:
     topbar = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
     topbar.add_css_class("clipboard-panel-topbar")
     search = Gtk.SearchEntry()
+    from kairos_bar.interface.phase4 import _enable_entry_focus
+    _enable_entry_focus(search)
     search.set_editable(True)
     search.set_focusable(True)
     search.set_focus_on_click(True)
@@ -814,9 +826,22 @@ def _build_clipboard(manager) -> tuple[Gtk.Widget, Callable[[], None]]:
 
         item_row = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
         item_row.add_css_class("clipboard-entry-row")
+        item_row.set_hexpand(True)
 
         row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
         row.set_valign(Gtk.Align.CENTER)
+        row.set_hexpand(True)
+        row.add_css_class("clipboard-entry-hover-target")
+        hover = Gtk.EventControllerMotion()
+        hover.connect("enter", lambda *_args: (
+            item_row.add_css_class("clipboard-entry-hover"),
+            row.add_css_class("clipboard-entry-hover"),
+        ))
+        hover.connect("leave", lambda *_args: (
+            item_row.remove_css_class("clipboard-entry-hover"),
+            row.remove_css_class("clipboard-entry-hover"),
+        ))
+        row.add_controller(hover)
 
         if kind == "image":
             item_text = (

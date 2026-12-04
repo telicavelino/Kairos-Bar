@@ -117,6 +117,8 @@ def build_kairos_flow(settings, on_profile_selected):
     edit_box.append(edit_heading)
 
     name_entry = Gtk.Entry()
+    from kairos_bar.interface.phase4 import _enable_entry_focus
+    _enable_entry_focus(name_entry)
     name_entry.set_editable(True)
     name_entry.set_focusable(True)
     name_entry.set_focus_on_click(True)

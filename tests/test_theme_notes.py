@@ -57,6 +57,9 @@ class ThemeManagerTests(unittest.TestCase):
         self.assertIn("popover.music-player-popover > contents", dark)
         self.assertIn("popover.kai-dialog > contents", dark)
         self.assertIn(".kairos-panel", dark)
+        self.assertIn("window.kairos-main-window.background", dark)
+        self.assertRegex(dark, r"window\.kairos-main-window\.background\s*\{[^}]*border-radius: 0;[^}]*box-shadow: none;")
+        self.assertIn("border-radius: 0", dark)
         self.assertIn("background-color: #1C1E1C", dark)
         self.assertIn("background-color: #F5F6F4", white)
         self.assertIn("background-color: #000000", dark)  # Dark panel and Bible
@@ -67,6 +70,23 @@ class ThemeManagerTests(unittest.TestCase):
         self.assertIn("background-color: #169C46", white)
         self.assertIn(".tools-tab-indicator", dark)
         self.assertIn("button.tools-tab-btn:checked", dark)
+        self.assertIn("button.format-option-button:checked:hover", dark)
+        self.assertIn("popover.kai-popover button.convert-action-button:not(:disabled):hover", dark)
+        self.assertIn("popover.kai-popover button.convert-action-button:not(:disabled):hover label", dark)
+        self.assertIn("background-color: #1ED760", dark)
+        self.assertIn("color: #000000", dark)
+        self.assertIn("popover.kai-popover button:not(.popover-close-button):not(.convert-action-button):not(:disabled):hover", dark)
+        self.assertIn("popover.kai-popover button.format-option-button", dark)
+        self.assertIn("button.tools-tab-btn:checked label", dark)
+        self.assertIn("background-color: #FFFFFF", dark)
+        self.assertIn("color: #000000", dark)
+        self.assertIn("button.settings-close-button:hover image", dark)
+        self.assertIn("button.reset-background-color-button:hover image", dark)
+        self.assertIn("button.popover-close-button:hover image", dark)
+        self.assertIn("popover.kai-popover button.flat.popover-close-button:hover", dark)
+        self.assertIn("popover.kai-popover button.flat.popover-close-button:hover image", dark)
+        self.assertIn("opacity 90ms ease-out", dark)
+        self.assertIn("opacity: 0.76", dark)
         self.assertIn("background-color: transparent", dark)
         self.assertNotRegex(dark.lower(), r"background-color:\s*rgba\(")
         self.assertNotRegex(white.lower(), r"background-color:\s*rgba\(")
@@ -198,24 +218,26 @@ class ThemeManagerTests(unittest.TestCase):
         popover.close()
         self.assertNotIn("popover-open", anchor.classes)
 
-    def test_clipboard_hover_text_is_black_in_both_themes(self):
-        for mode in ("dark", THEME_WHITE):
+    def test_clipboard_hover_uses_green_background_and_contrasting_text(self):
+        for mode, expected_text in (("dark", "#000000"), (THEME_WHITE, "#FFFFFF")):
             with self.subTest(mode=mode):
                 css = build_theme_css(mode)
                 row = re.search(
-                    r"(?ms)^popover\.module-popover \.clipboard-entry-row:hover\s*\{([^{}]*)\}",
+                    r"(?ms)^popover\.module-popover \.clipboard-entry-row:hover,\s*"
+                    r"popover\.module-popover \.clipboard-entry-row\.clipboard-entry-hover,\s*"
+                    r"popover\.module-popover \.clipboard-entry-hover-target:hover,\s*"
+                    r"popover\.module-popover \.clipboard-entry-hover-target\.clipboard-entry-hover\s*\{([^{}]*)\}",
                     css,
                 )
                 labels = re.search(
-                    r"(?ms)^popover\.module-popover \.clipboard-entry-row:hover \.clipboard-entry-text,\s*"
-                    r"popover\.module-popover \.clipboard-entry-row:hover \.clipboard-entry-time\s*\{([^{}]*)\}",
+                    r"(?ms)^popover\.module-popover \.clipboard-entry-row:hover \.clipboard-entry-text,.*?\{([^{}]*)\}",
                     css,
                 )
                 self.assertIsNotNone(row)
                 self.assertIsNotNone(labels)
-                self.assertIn("color: #000000", row.group(1))
-                self.assertIn("color: #000000", labels.group(1))
-                self.assertIn("background-color:", row.group(1))
+                self.assertIn(f"color: {expected_text}", row.group(1))
+                self.assertIn(f"color: {expected_text}", labels.group(1))
+                self.assertIn("background-color: #1ED760" if mode == "dark" else "background-color: #169C46", row.group(1))
 
     def test_bible_and_kai_brand_do_not_pin_dark_theme_colors(self):
         project = Path(__file__).parents[1]

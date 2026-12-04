@@ -21,22 +21,9 @@ _WHITE_RULE_RGB = (214 / 255.0, 219 / 255.0, 214 / 255.0)    # #D6DBD6 (subtle g
 
 
 def _enable_widget_focus(widget: Gtk.Widget) -> None:
-    """Ensure clicks inside an X11 dock popover focus the input widget."""
-    def focus_now() -> None:
-        root = widget.get_root()
-        if isinstance(root, Gtk.Window):
-            root.present()
-            root.set_focus(widget)
-        widget.grab_focus()
-
-    focus = Gtk.EventControllerFocus()
-    focus.connect("enter", lambda *_args: focus_now())
-    widget.add_controller(focus)
-
-    click = Gtk.GestureClick()
-    click.set_propagation_phase(Gtk.PropagationPhase.CAPTURE)
-    click.connect("pressed", lambda *_args: focus_now())
-    widget.add_controller(click)
+    """Use the same X11 focus recovery as every other editable control."""
+    from kairos_bar.interface.phase4 import _enable_entry_focus
+    _enable_entry_focus(widget)
 
 
 class RuledPaperArea(Gtk.DrawingArea):
@@ -197,6 +184,8 @@ class NotesPopoverController:
 
         self._title_entry = Gtk.Entry()
         self._title_entry.add_css_class("notes-title-entry")
+        self._title_entry.set_margin_start(4)
+        self._title_entry.set_margin_end(4)
         self._title_entry.set_placeholder_text("Título da nota")
         self._title_entry.set_editable(True)
         self._title_entry.set_focusable(True)
@@ -405,10 +394,14 @@ class NotesPopoverController:
             row_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
             title_lbl = Gtk.Label(label=note.title or "Sem título")
             title_lbl.set_xalign(0)
+            title_lbl.set_margin_start(4)
+            title_lbl.set_margin_end(4)
             title_lbl.set_ellipsize(3)
             preview = note.content.strip().splitlines()[0] if note.content.strip() else "Nota vazia"
             prev_lbl = Gtk.Label(label=preview)
             prev_lbl.set_xalign(0)
+            prev_lbl.set_margin_start(4)
+            prev_lbl.set_margin_end(4)
             prev_lbl.set_ellipsize(3)
             prev_lbl.add_css_class("dim-label")
             row_box.append(title_lbl)

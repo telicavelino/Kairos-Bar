@@ -1,7 +1,7 @@
 """Motores de conversão de ficheiros para o Kai.
 
 Formatos oficiais da Fase 5:
-- Imagens (Pillow): PNG, JPEG, WebP, BMP.
+- Imagens (Pillow): PNG, JPEG, WebP, BMP, ICO.
 - Documentos (LibreOffice headless + pdftotext): PDF, DOCX, ODT, TXT.
 - Vídeos (FFmpeg ou GStreamer): MP4, WebM, MKV, AVI.
 
@@ -79,6 +79,42 @@ def _pillow_available() -> bool:
         return False
 
 
+def _svg_available() -> bool:
+    """Return whether GdkPixbuf has its librsvg-backed SVG loader."""
+    try:
+        import gi
+
+        gi.require_version("GdkPixbuf", "2.0")
+        from gi.repository import GdkPixbuf
+
+        return any(
+            image_format.get_name().lower() == "svg"
+            for image_format in GdkPixbuf.Pixbuf.get_formats()
+        )
+    except (ImportError, ValueError):
+        return False
+
+
+def _load_svg_image(path: str, image_module):
+    """Rasterize an SVG through the system GdkPixbuf/librsvg loader."""
+    import gi
+
+    gi.require_version("GdkPixbuf", "2.0")
+    from gi.repository import GdkPixbuf
+
+    pixbuf = GdkPixbuf.Pixbuf.new_from_file(path)
+    width, height = pixbuf.get_width(), pixbuf.get_height()
+    channels = pixbuf.get_n_channels()
+    rowstride = pixbuf.get_rowstride()
+    has_alpha = pixbuf.get_has_alpha()
+    mode = "RGBA" if has_alpha else "RGB"
+    if channels != len(mode):
+        raise ValueError("O renderizador SVG devolveu um formato de pixels inesperado.")
+    return image_module.frombytes(
+        mode, (width, height), bytes(pixbuf.get_pixels()), "raw", mode, rowstride, 1
+    )
+
+
 def _libreoffice_binary() -> str | None:
     if os.path.exists("/usr/bin/libreoffice"):
         return "/usr/bin/libreoffice"
@@ -131,11 +167,12 @@ def _gstreamer_target_available(target: str) -> bool:
 # ---------------------------------------------------------------------------
 
 _IMAGE_CONVERSIONS: dict[str, list[str]] = {
-    ".png":  ["JPEG", "WEBP", "BMP"],
-    ".jpg":  ["PNG", "WEBP", "BMP"],
-    ".jpeg": ["PNG", "WEBP", "BMP"],
-    ".webp": ["PNG", "JPEG", "BMP"],
-    ".bmp":  ["PNG", "JPEG", "WEBP"],
+    ".png":  ["JPEG", "WEBP", "BMP", "ICO"],
+    ".jpg":  ["PNG", "WEBP", "BMP", "ICO"],
+    ".jpeg": ["PNG", "WEBP", "BMP", "ICO"],
+    ".webp": ["PNG", "JPEG", "BMP", "ICO"],
+    ".bmp":  ["PNG", "JPEG", "WEBP", "ICO"],
+    ".svg":  ["PNG", "JPEG", "WEBP", "BMP", "ICO"],
 }
 
 _DOCUMENT_CONVERSIONS: dict[str, list[str]] = {
@@ -165,6 +202,8 @@ def get_supported_output_formats(
     if file_type == KaiFileType.IMAGE:
         if not _pillow_available():
             return [], "Pillow"
+        if ext == ".svg" and not _svg_available():
+            return [], "librsvg (GdkPixbuf SVG loader)"
         return list(_IMAGE_CONVERSIONS.get(ext, [])), None
 
     if file_type == KaiFileType.DOCUMENT:
@@ -193,7 +232,7 @@ def get_supported_output_formats(
 # ---------------------------------------------------------------------------
 
 class ImageConverter:
-    """Converte imagens (PNG, JPEG, WebP, BMP) usando Pillow."""
+    """Converte imagens raster e SVG usando Pillow e GdkPixbuf/librsvg."""
 
     OUTPUT_FORMATS_FOR = _IMAGE_CONVERSIONS
 
@@ -214,7 +253,7 @@ class ImageConverter:
                 format_out=target_fmt,
             )
 
-        out_ext_map = {"JPEG": ".jpg", "PNG": ".png", "WEBP": ".webp", "BMP": ".bmp"}
+        out_ext_map = {"JPEG": ".jpg", "PNG": ".png", "WEBP": ".webp", "BMP": ".bmp", "ICO": ".ico"}
         if target_fmt not in out_ext_map:
             return ConversionResult(
                 success=False,
@@ -228,7 +267,12 @@ class ImageConverter:
 
         try:
             os.makedirs(out_dir, exist_ok=True)
-            with Image.open(src_path) as img:
+            source_image = (
+                _load_svg_image(src_path, Image)
+                if src_ext == ".svg"
+                else Image.open(src_path)
+            )
+            with source_image as img:
                 img.load()
                 save_img = img
                 # JPEG e BMP padrão exigem modo sem canal alfa
@@ -244,6 +288,17 @@ class ImageConverter:
                     save_img = img.convert("RGB")
 
                 save_kwargs = {"quality": 92} if target_fmt in ("JPEG", "WEBP") else {}
+                if target_fmt == "ICO":
+                    # Build a square 256px canvas so even tiny or rectangular images
+                    # can produce a valid multi-resolution icon without losing alpha.
+                    rgba = img.convert("RGBA")
+                    scale = min(256 / rgba.width, 256 / rgba.height)
+                    size = (max(1, round(rgba.width * scale)), max(1, round(rgba.height * scale)))
+                    resized = rgba.resize(size, Image.Resampling.LANCZOS)
+                    canvas = Image.new("RGBA", (256, 256), (0, 0, 0, 0))
+                    canvas.alpha_composite(resized, ((256 - size[0]) // 2, (256 - size[1]) // 2))
+                    save_img = canvas
+                    save_kwargs["sizes"] = [(16, 16), (24, 24), (32, 32), (48, 48), (64, 64), (128, 128), (256, 256)]
                 save_img.save(out_path, format=target_fmt, **save_kwargs)
 
             if not os.path.exists(out_path) or os.path.getsize(out_path) == 0:

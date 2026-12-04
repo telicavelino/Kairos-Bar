@@ -1,10 +1,10 @@
 Package: kairos-bar
-Version: 0.1.6-1
+Version: 1.7.0~beta1-1
 Architecture: all
 Section: utils
 Priority: optional
 Maintainer: Avelino Cuenhe Télica <eulinoficial@gmail.com>
-Depends: python3, python3-gi, gir1.2-gtk-4.0, python3-cairo, python3-gi-cairo, python3-numpy, libx11-6
+Depends: python3, python3-gi, python3-pil, gir1.2-gdkpixbuf-2.0, librsvg2-common, gir1.2-gtk-4.0, python3-cairo, python3-gi-cairo, python3-numpy, libx11-6
 Description: GTK 4 productivity bar for Linux desktops
  Kairos Bar is a configurable GTK 4 desktop bar with media, clipboard,
  timer, reminders, utilities and the Kai companion.

@@ -25,6 +25,7 @@ popover.kairos-preferences-popover > contents {
     min-height: 28px;
 }
 
+.kairos-preferences-window button.settings-close-button,
 .kairos-preferences-window button.settings-quit-button {
     min-width: 28px;
     min-height: 28px;
@@ -418,6 +419,7 @@ popover.music-player-popover {
 
 .notes-title-entry {
     min-height: 32px;
+    padding: 0 10px;
     font-size: 14px;
 }
 
@@ -427,7 +429,7 @@ popover.music-player-popover {
 
 .notes-list-row {
     min-height: 34px;
-    padding: 7px 10px;
+    padding: 8px 12px;
     border-radius: 8px;
 }
 
@@ -623,6 +625,7 @@ popover.music-player-popover .music-player-footer button {
     padding: 2px 5px;
 }
 
+.kairos-preferences-window button.settings-close-button,
 .kairos-preferences-window button.settings-quit-button {
     padding: 2px;
 }

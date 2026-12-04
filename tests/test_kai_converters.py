@@ -46,10 +46,10 @@ class TestImageConversions(unittest.TestCase):
 
     def test_all_four_image_formats_cross_conversions(self):
         sources = {
-            ".png": ("PNG", ["JPEG", "WEBP", "BMP"]),
-            ".jpg": ("JPEG", ["PNG", "WEBP", "BMP"]),
-            ".webp": ("WEBP", ["PNG", "JPEG", "BMP"]),
-            ".bmp": ("BMP", ["PNG", "JPEG", "WEBP"]),
+            ".png": ("PNG", ["JPEG", "WEBP", "BMP", "ICO"]),
+            ".jpg": ("JPEG", ["PNG", "WEBP", "BMP", "ICO"]),
+            ".webp": ("WEBP", ["PNG", "JPEG", "BMP", "ICO"]),
+            ".bmp": ("BMP", ["PNG", "JPEG", "WEBP", "ICO"]),
         }
         for ext, (pil_fmt, targets) in sources.items():
             src = os.path.join(self.tmp_dir, f"img{ext}")
@@ -60,6 +60,36 @@ class TestImageConversions(unittest.TestCase):
                 self.assertIsNotNone(res.output_path)
                 self.assertTrue(os.path.exists(res.output_path or ""))
                 self.assertGreater(os.path.getsize(res.output_path or ""), 0)
+
+    def test_image_to_ico_creates_multisize_transparent_icon(self):
+        src = os.path.join(self.tmp_dir, "icon.png")
+        Image.new("RGBA", (128, 128), (29, 185, 84, 180)).save(src, "PNG")
+        result = ImageConverter.convert(src, "ICO", self.out_dir)
+        self.assertTrue(result.success, msg=result.error_message)
+        self.assertTrue((result.output_path or "").endswith(".ico"))
+        with Image.open(result.output_path) as icon:
+            self.assertEqual(icon.format, "ICO")
+            self.assertIn((32, 32), icon.ico.sizes())
+            self.assertIn((48, 48), icon.ico.sizes())
+
+    def test_svg_converts_to_all_supported_raster_formats_and_ico(self):
+        from kairos_bar.interface.bar.kai_converters import _svg_available
+
+        if not _svg_available():
+            self.skipTest("GdkPixbuf SVG loader (librsvg) is not installed")
+        src = os.path.join(self.tmp_dir, "vector.svg")
+        Path(src).write_text(
+            '<svg xmlns="http://www.w3.org/2000/svg" width="64" height="48" viewBox="0 0 64 48">'
+            '<rect width="64" height="48" fill="#006747"/>'
+            '<circle cx="32" cy="24" r="12" fill="#ffffff"/></svg>',
+            encoding="utf-8",
+        )
+        for target in ("PNG", "JPEG", "WEBP", "BMP", "ICO"):
+            result = ImageConverter.convert(src, target, self.out_dir)
+            self.assertTrue(result.success, msg=f"SVG->{target}: {result.error_message}")
+            self.assertTrue(os.path.isfile(result.output_path or ""))
+            with Image.open(result.output_path) as output:
+                self.assertEqual(output.format, target)
 
     def test_invalid_image_input_fails_gracefully(self):
         bad = os.path.join(self.tmp_dir, "corrupt.png")

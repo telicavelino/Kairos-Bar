@@ -41,6 +41,8 @@ def _schedule_row(
     row.append(lbl)
 
     entry = Gtk.Entry()
+    from kairos_bar.interface.phase4 import _enable_entry_focus
+    _enable_entry_focus(entry)
     entry.set_text(slot["time"])
     entry.set_width_chars(5)
     entry.set_max_length(5)

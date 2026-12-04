@@ -108,6 +108,8 @@ def build_bible_popover(settings, on_read=None) -> Gtk.Widget:
     # 2. Books view
     books_view = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
     book_search = Gtk.SearchEntry()
+    from kairos_bar.interface.phase4 import _enable_entry_focus
+    _enable_entry_focus(book_search)
     book_search.set_placeholder_text("Pesquisar livro...")
     book_search.set_editable(True)
     book_search.set_focusable(True)

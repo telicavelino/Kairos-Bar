@@ -4,7 +4,7 @@ Kairos-Bar bundles SVG icons from the Lucide icon library.
 
 - Project: https://lucide.dev/
 - Source: https://github.com/lucide-icons/lucide
-- Icons used: `search`, `clipboard`, `music` (`eighth-note` SVG), `play`, `pause`, `skip-back`, `skip-forward`, `shuffle`, `repeat`, `volume-2`, `timer`, `rotate-ccw`, `circle-stop`, `refresh-ccw`, `pipette`, `calendar-days`, `bell`, `wrench`, `flower`, `book`, `notebook-pen`, `cog`, `film`, `image`, `file`, `power`, and `x`.
+- Icons used: `search`, `clipboard`, `music` (`eighth-note` SVG), `play`, `pause`, `skip-back`, `skip-forward`, `shuffle`, `repeat`, `volume-2`, `timer`, `rotate-ccw`, `kairos-rotate-ccw` (app-specific alias), `circle-stop`, `refresh-ccw`, `pipette`, `calendar-days`, `bell`, `wrench`, `flower`, `book`, `notebook-pen`, `cog`, `film`, `image`, `file`, `power`, and `x`, `kairos-x` (app-specific alias).
 - The toolbar resolves the current upstream `pipette` and `timer` artwork through the app-specific names `kairos-pipette-symbolic` and `kairos-timer-symbolic`, avoiding same-named icons supplied by the desktop theme.
 - The application close button resolves the supplied upstream `power` SVG through `kairos-power-symbolic`, avoiding substitution by a same-named desktop icon.
 - The media popover resolves the supplied upstream `refresh-ccw` SVG through `kairos-refresh-ccw-symbolic`, avoiding theme substitution.

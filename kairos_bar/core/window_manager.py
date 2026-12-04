@@ -32,6 +32,8 @@ class WindowManager:
         self._base_edges: tuple[int, int] | None = None
         self._configured = False
         self._layer_shell = None
+        self._last_configured_position: str | None = None
+        self._last_configured_height = 0
 
     @staticmethod
     def supports_x11() -> bool:
@@ -289,16 +291,23 @@ class WindowManager:
             width = max(1, round(screen_width * width_percent / 100))
             width = min(screen_width, max(width, min(int(minimum_width), screen_width)))
             x = max((screen_width - width) // 2, 0)
-            if self._base_edges is None:
-                work_area = self._work_area(xlib, xdisplay, root)
-                if work_area:
-                    _work_x, work_y, _work_width, work_height = work_area
-                    self._base_edges = (
-                        max(work_y, 0),
-                        max(screen_height - (work_y + work_height), 0),
-                    )
-                else:
-                    self._base_edges = (0, 0)
+            # Refresh EWMH work-area reservations on every placement. GNOME's
+            # panel may appear or move after this dock has already started.
+            # Exclude our own previous strut so it is not counted twice.
+            work_area = self._work_area(xlib, xdisplay, root)
+            if work_area:
+                _work_x, work_y, _work_width, work_height = work_area
+                top_reserved = max(work_y, 0)
+                bottom_reserved = max(
+                    screen_height - (work_y + work_height), 0
+                )
+                if self._last_configured_position == "top":
+                    top_reserved = max(0, top_reserved - self._last_configured_height)
+                elif self._last_configured_position == "bottom":
+                    bottom_reserved = max(0, bottom_reserved - self._last_configured_height)
+                self._base_edges = (top_reserved, bottom_reserved)
+            elif self._base_edges is None:
+                self._base_edges = (0, 0)
             top_reserved, bottom_reserved = self._base_edges
 
             if position == "top":
@@ -360,6 +369,8 @@ class WindowManager:
             )
             xlib.XMoveResizeWindow(xdisplay, xid, x, y, width, height)
             xlib.XFlush(xdisplay)
+            self._last_configured_position = position
+            self._last_configured_height = height
             self._configured = True
         finally:
             xlib.XCloseDisplay(xdisplay)
