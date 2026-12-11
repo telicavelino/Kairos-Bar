@@ -1,4 +1,4 @@
-"""Translate decoded neural motors into Kai's existing visual vocabulary.
+"""Translate decoded neural motors into Kai's persistent emotional expressions.
 
 This layer has no GTK, Cairo, NumPy, or neural-network dependency. The GTK
 adapter calls it on the main thread after ``GLib.idle_add`` delivers a decoder
@@ -18,7 +18,7 @@ MOTOR_EXPRESSIONS: dict[str, str] = {
     "CHEER": "happy",
     "SETTLE": "calm",
     "DROWSE": "sleepy",
-    "ANGRY": "frustrated",
+    "ANGRY": "angry",
     "SAD": "melancholic",
 }
 
@@ -67,7 +67,9 @@ class KaiBehavior:
 
         resolution = self.resolve_motor(motor)
         self.latest_resolution = resolution
-        if resolution.expression != self._last_expression:
+        # Idle and non-visual outputs mean no new emotion. Keep the last
+        # stimulus-driven mood until another emotional motor replaces it.
+        if resolution.kind == "emotion" and resolution.expression != self._last_expression:
             self._apply_expression(resolution.expression)
             self._last_expression = resolution.expression
         return resolution

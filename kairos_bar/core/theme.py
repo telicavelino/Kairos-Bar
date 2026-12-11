@@ -206,6 +206,9 @@ window.kairos-main-window.background {{
 popover.kairos-preferences-popover > contents,
 popover.module-popover > contents,
 popover.color-chooser-popover > contents,
+popover.kai-popover > contents {{
+    min-width: 220px;
+}}
 popover.kai-popover > contents,
 popover.music-player-popover > contents {{
     background-color: {popover};

@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
+import io
+import os
 import re
 import time
 import uuid
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Callable
 
@@ -20,9 +23,18 @@ SENSITIVE_PATTERNS = (
     re.compile(r"\b(password|passwd|passphrase|secret|token|api[_-]?key)\b", re.I),
     re.compile(r"\bauthorization\s*:\s*(bearer|basic)\s+\S+", re.I),
     re.compile(r"\b(password|passwd|secret|token|api[_-]?key)\s*[:=]\s*\S+", re.I),
+    re.compile(r"\bgh[pousr]_[A-Za-z0-9]{20,}\b"),
+    re.compile(r"\bsk-(?:proj|live|test)-[A-Za-z0-9_-]{16,}\b"),
+    re.compile(r"\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b"),
 )
 MAX_HISTORY = 100
+_IMAGE_DECODE_POOL = ThreadPoolExecutor(max_workers=1, thread_name_prefix="kai-clipboard-image")
 MAX_CLIPBOARD_MEDIA_BYTES = 64 * 1024 * 1024
+MAX_CLIPBOARD_TEXT_CHARS = 1_000_000
+MAX_CLIPBOARD_TEXT_BYTES = 4 * 1024 * 1024
+MAX_CLIPBOARD_IMAGE_PIXELS = 16_000_000
+MAX_CLIPBOARD_IMAGE_BYTES = 32 * 1024 * 1024
+MAX_CLIPBOARD_TOTAL_BYTES = 256 * 1024 * 1024
 
 
 def looks_sensitive(text: str) -> bool:
@@ -41,9 +53,53 @@ class ClipboardHistory:
         self._listeners: list[Callable[[], None]] = []
         if self.clipboard is not None:
             self.clipboard.connect("changed", self._on_changed)
+        self._secure_payload_storage()
+
+    @staticmethod
+    def _secure_payload_storage() -> None:
+        folder = app_data_path("clipboard", preserve_legacy=True)
+        try:
+            if folder.is_symlink():
+                return
+            if folder.exists():
+                folder.chmod(0o700)
+                for item in folder.iterdir():
+                    if item.is_file() and not item.is_symlink():
+                        item.chmod(0o600)
+        except OSError:
+            pass
 
     def entries(self) -> list[dict]:
-        return list(self.settings.get("clipboard_history", []) or [])
+        stored = self.settings.get("clipboard_history", [])
+        if not isinstance(stored, list):
+            return []
+        return [item for item in stored if isinstance(item, dict)]
+
+    @staticmethod
+    def _payload_path(entry: dict) -> Path | None:
+        if not isinstance(entry, dict) or entry.get("kind") not in ("image", "video", "audio"):
+            return None
+        raw = entry.get("path")
+        if not isinstance(raw, str) or not raw:
+            return None
+        try:
+            folder_path = app_data_path("clipboard", preserve_legacy=True)
+            if folder_path.is_symlink():
+                return None
+            if folder_path.exists():
+                folder_path.chmod(0o700)
+            folder = folder_path.resolve()
+            candidate = Path(raw)
+            if candidate.is_symlink():
+                return None
+            resolved = candidate.resolve(strict=False)
+            if resolved.parent != folder or candidate.parent.resolve() != folder:
+                return None
+            if candidate.exists() and candidate.is_file():
+                candidate.chmod(0o600)
+            return candidate
+        except (OSError, RuntimeError):
+            return None
 
     def subscribe(self, callback: Callable[[], None]) -> None:
         """Notify a live history view when the stored items change."""
@@ -63,10 +119,12 @@ class ClipboardHistory:
             self._ignore_own_until = time.monotonic() + 0.5
             kind = entry.get("kind")
             if kind in ("image", "video", "audio"):
-                path = entry.get("path")
-                if path and Path(path).is_file():
+                path = self._payload_path(entry)
+                if path and path.is_file():
                     try:
-                        payload = GLib.Bytes.new(Path(path).read_bytes())
+                        if path.stat().st_size > MAX_CLIPBOARD_MEDIA_BYTES:
+                            return
+                        payload = GLib.Bytes.new(path.read_bytes())
                         mime_type = (
                             "image/png"
                             if kind == "image"
@@ -189,7 +247,22 @@ class ClipboardHistory:
         )
         if image_available:
             if self.capture_images:
-                clipboard.read_texture_async(None, self._on_texture_read)
+                image_mimes = [
+                    mime for mime in (formats.get_mime_types() or [])
+                    if mime in {
+                        "image/png", "image/jpeg", "image/webp", "image/gif",
+                        "image/bmp", "image/tiff", "image/avif",
+                    }
+                ]
+                # Read encoded bytes with a hard cap before decoding. Do not
+                # fall back to read_texture_async, which decodes unbounded data.
+                if image_mimes:
+                    clipboard.read_async(
+                        image_mimes,
+                        GLib.PRIORITY_DEFAULT,
+                        None,
+                        self._on_image_read,
+                    )
             return
         files_available = formats.contain_gtype(Gdk.FileList) or formats.contain_mime_type(
             "text/uri-list"
@@ -216,7 +289,61 @@ class ClipboardHistory:
                 self._on_media_read,
             )
             return
-        clipboard.read_text_async(None, self._on_text_read)
+        text_mimes = [
+            mime for mime in (formats.get_mime_types() or [])
+            if mime in {"text/plain;charset=utf-8", "text/plain", "UTF8_STRING", "STRING"}
+        ]
+        if text_mimes:
+            clipboard.read_async(
+                text_mimes,
+                GLib.PRIORITY_DEFAULT,
+                None,
+                self._on_text_stream,
+            )
+
+    def _on_text_stream(self, clipboard: Gdk.Clipboard, result, _data=None) -> None:
+        try:
+            stream, _mime_type = clipboard.read_finish(result)
+        except (GLib.Error, TypeError, ValueError):
+            return
+        state = {"payload": bytearray()}
+
+        def read_next(source, read_result, _read_data=None) -> None:
+            try:
+                chunk = source.read_bytes_finish(read_result).get_data()
+            except (GLib.Error, TypeError, ValueError):
+                return
+            if not chunk:
+                text = bytes(state["payload"]).decode("utf-8", "replace")
+                if (
+                    not text or len(text) > MAX_CLIPBOARD_TEXT_CHARS
+                    or text == self._own_text or looks_sensitive(text)
+                ):
+                    self._own_text = None
+                    return
+                self._own_text = None
+                entries = self.entries()
+                if entries and entries[0].get("kind") == "text" and entries[0].get("text") == text:
+                    return
+                self._record({
+                    "id": uuid.uuid4().hex,
+                    "kind": "text",
+                    "text": text,
+                    "pinned": False,
+                    "favorite": False,
+                    "created": int(time.time()),
+                })
+                return
+            if len(state["payload"]) + len(chunk) > MAX_CLIPBOARD_TEXT_BYTES:
+                try:
+                    source.close(None)
+                except GLib.Error:
+                    pass
+                return
+            state["payload"].extend(chunk)
+            source.read_bytes_async(65536, GLib.PRIORITY_DEFAULT, None, read_next)
+
+        stream.read_bytes_async(65536, GLib.PRIORITY_DEFAULT, None, read_next)
 
     def _on_media_read(self, clipboard: Gdk.Clipboard, result, _data=None) -> None:
         try:
@@ -239,9 +366,12 @@ class ClipboardHistory:
                 extension = re.sub(r"[^a-zA-Z0-9]+", "", extension)[:12] or "video"
                 category = "Vídeo" if mime_type.startswith("video/") else "Áudio"
                 try:
-                    folder.mkdir(parents=True, exist_ok=True)
+                    folder.mkdir(parents=True, exist_ok=True, mode=0o700)
+                    folder.chmod(0o700)
                     path = folder / f"{uuid.uuid4().hex}.{extension}"
-                    path.write_bytes(payload)
+                    fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY | getattr(os, "O_NOFOLLOW", 0), 0o600)
+                    with os.fdopen(fd, "wb") as output:
+                        output.write(payload)
                 except OSError:
                     return
                 self._record(
@@ -279,6 +409,8 @@ class ClipboardHistory:
             uris = [file.get_uri() for file in file_list.get_files()]
         except (GLib.Error, AttributeError, TypeError):
             return
+        if len(uris) > 1000 or sum(len(uri) for uri in uris) > 1_000_000:
+            return
         if not uris or looks_sensitive("\n".join(uris)):
             return
         self._record(
@@ -298,7 +430,7 @@ class ClipboardHistory:
             text = clipboard.read_text_finish(result)
         except Exception:
             return
-        if not text or text == self._own_text or looks_sensitive(text):
+        if not text or len(text) > MAX_CLIPBOARD_TEXT_CHARS or text == self._own_text or looks_sensitive(text):
             self._own_text = None
             return
         self._own_text = None
@@ -316,6 +448,94 @@ class ClipboardHistory:
             }
         )
 
+    def _on_image_read(self, clipboard: Gdk.Clipboard, result, _data=None) -> None:
+        try:
+            stream, _mime_type = clipboard.read_finish(result)
+        except (GLib.Error, TypeError, ValueError):
+            return
+        state = {"payload": bytearray()}
+
+        def read_next(source, read_result, _read_data=None) -> None:
+            try:
+                chunk = source.read_bytes_finish(read_result).get_data()
+            except (GLib.Error, TypeError, ValueError):
+                return
+            if not chunk:
+                payload = bytes(state["payload"])
+                if not payload:
+                    return
+                future = _IMAGE_DECODE_POOL.submit(self._store_image_payload, payload)
+
+                def completed(done):
+                    try:
+                        entry = done.result()
+                    except Exception:
+                        entry = None
+                    if entry is not None:
+                        GLib.idle_add(
+                            lambda: (self._record(entry), GLib.SOURCE_REMOVE)[1]
+                        )
+
+                future.add_done_callback(completed)
+                return
+            if len(state["payload"]) + len(chunk) > MAX_CLIPBOARD_IMAGE_BYTES:
+                try:
+                    source.close(None)
+                except GLib.Error:
+                    pass
+                return
+            state["payload"].extend(chunk)
+            source.read_bytes_async(
+                65536,
+                GLib.PRIORITY_DEFAULT,
+                None,
+                read_next,
+            )
+
+        stream.read_bytes_async(65536, GLib.PRIORITY_DEFAULT, None, read_next)
+
+    @staticmethod
+    def _store_image_payload(payload: bytes) -> dict | None:
+        """Validate image dimensions before full decode, then store privately."""
+        path = None
+        try:
+            from PIL import Image
+            with Image.open(io.BytesIO(payload)) as image:
+                width, height = image.size
+                if width <= 0 or height <= 0 or width * height > MAX_CLIPBOARD_IMAGE_PIXELS:
+                    return None
+                image.load()
+                folder = app_data_path("clipboard", preserve_legacy=True)
+                folder.mkdir(parents=True, exist_ok=True, mode=0o700)
+                if folder.is_symlink():
+                    return None
+                folder.chmod(0o700)
+                path = folder / f"{uuid.uuid4().hex}.png"
+                fd = os.open(
+                    path,
+                    os.O_CREAT | os.O_EXCL | os.O_WRONLY | getattr(os, "O_NOFOLLOW", 0),
+                    0o600,
+                )
+                with os.fdopen(fd, "wb") as output:
+                    image.save(output, format="PNG")
+            return {
+                "id": uuid.uuid4().hex,
+                "kind": "image",
+                "path": str(path),
+                "width": width,
+                "height": height,
+                "pinned": False,
+                "favorite": False,
+                "created": int(time.time()),
+            }
+        except Exception:
+            if path is not None:
+                try:
+                    path.unlink(missing_ok=True)
+                except OSError:
+                    pass
+            return None
+
     def _on_texture_read(self, clipboard: Gdk.Clipboard, result, _data=None) -> None:
         try:
             texture = clipboard.read_texture_finish(result)
@@ -323,9 +543,13 @@ class ClipboardHistory:
             return
         if texture is None:
             return
+        width, height = texture.get_width(), texture.get_height()
+        if width <= 0 or height <= 0 or width * height > MAX_CLIPBOARD_IMAGE_PIXELS:
+            return
         folder = app_data_path("clipboard", preserve_legacy=True)
         try:
-            folder.mkdir(parents=True, exist_ok=True)
+            folder.mkdir(parents=True, exist_ok=True, mode=0o700)
+            folder.chmod(0o700)
             path = folder / f"{uuid.uuid4().hex}.png"
             if not texture.save_to_png(str(path)):
                 return
@@ -336,8 +560,8 @@ class ClipboardHistory:
                 "id": uuid.uuid4().hex,
                 "kind": "image",
                 "path": str(path),
-                "width": texture.get_width(),
-                "height": texture.get_height(),
+                "width": width,
+                "height": height,
                 "pinned": False,
                 "favorite": False,
                 "created": int(time.time()),
@@ -350,10 +574,39 @@ class ClipboardHistory:
         self._save_limited(entries)
 
     def _save_limited(self, entries: list[dict]) -> None:
-        max_entries = max(10, int(self.settings.get("clipboard_max_entries", MAX_HISTORY)))
-        pinned = [entry for entry in entries if entry.get("pinned")]
-        other = [entry for entry in entries if not entry.get("pinned")]
+        try:
+            max_entries = min(500, max(10, int(self.settings.get("clipboard_max_entries", MAX_HISTORY))))
+        except (TypeError, ValueError):
+            max_entries = MAX_HISTORY
+        valid = [entry for entry in entries if isinstance(entry, dict)]
+        pinned = [entry for entry in valid if entry.get("pinned")]
+        other = [entry for entry in valid if not entry.get("pinned")]
         kept = pinned + other[: max(0, max_entries - len(pinned))]
+        total = 0
+        bounded = []
+        for entry in kept:
+            payload = self._payload_path(entry)
+            size = 0
+            if payload and payload.is_file():
+                try:
+                    size = payload.stat().st_size
+                except OSError:
+                    continue
+            elif entry.get("kind") == "text":
+                text_value = entry.get("text", "")
+                if not isinstance(text_value, str) or len(text_value) > MAX_CLIPBOARD_TEXT_CHARS:
+                    continue
+                size = len(text_value.encode("utf-8"))
+            elif entry.get("kind") == "files":
+                uris = entry.get("uris", [])
+                if not isinstance(uris, list) or len(uris) > 1000 or not all(isinstance(uri, str) for uri in uris):
+                    continue
+                size = sum(len(uri.encode("utf-8")) for uri in uris)
+            if total + size > MAX_CLIPBOARD_TOTAL_BYTES:
+                continue
+            total += size
+            bounded.append(entry)
+        kept = bounded[:max_entries]
         kept_ids = {entry.get("id") for entry in kept}
         for entry in entries:
             if entry.get("id") not in kept_ids:
@@ -363,9 +616,10 @@ class ClipboardHistory:
 
     @staticmethod
     def _remove_payload_file(entry: dict) -> None:
-        if entry.get("kind") not in ("image", "video", "audio"):
+        path = ClipboardHistory._payload_path(entry)
+        if path is None:
             return
         try:
-            Path(entry.get("path", "")).unlink(missing_ok=True)
+            path.unlink(missing_ok=True)
         except OSError:
             pass

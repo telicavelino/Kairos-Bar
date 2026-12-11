@@ -146,8 +146,24 @@ def _open_local_chapter(
     )
     for number, text in data["verses"]:
         content.append(_label(f"{number} {text}"))
-    if callable(on_read):
-        on_read()
+    reading_timer = {"id": 0}
+
+    def _complete_chapter_reading() -> bool:
+        # Keep counting completed three-minute intervals while this chapter
+        # remains open; the closed signal cancels the repeating source.
+        if callable(on_read):
+            on_read()
+        return GLib.SOURCE_CONTINUE
+
+    def _cancel_chapter_reading(_popup) -> None:
+        if reading_timer["id"]:
+            GLib.source_remove(reading_timer["id"])
+            reading_timer["id"] = 0
+
+    popover.connect("closed", _cancel_chapter_reading)
+    reading_timer["id"] = GLib.timeout_add_seconds(
+        180, _complete_chapter_reading
+    )
 
     scroll = Gtk.ScrolledWindow()
     scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)

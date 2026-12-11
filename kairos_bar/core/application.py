@@ -441,6 +441,10 @@ class KairosApplication(Gtk.Application):
         self.kai_personality.record_app_presence()
         notify_due_reminders(self.settings, self, on_due=self._on_personal_reminder_due)
         self._flush_pending_evening_verses()
+        if self._window is not None:
+            self._window.kai.set_bible_absence_state(
+                self.kai_personality.bible_absence_days()
+            )
         message = self.kai_personality.check_daily_absence()
         if message is not None:
             self._queue_kai_message(message)
@@ -463,15 +467,18 @@ class KairosApplication(Gtk.Application):
             self._queue_kai_message(message)
 
     def on_bible_opened(self) -> None:
-        """Record module use only; opening it is not evidence of Bible reading."""
+        """Record a Bible opening and its +1 satisfaction stimulus, not a reading."""
         if not self.settings.get("holy_touch_enabled", False):
             return
         self.kai_personality.on_bible_opened()
+        if self._window is not None:
+            self._window.kai.on_bible_opened()
 
     def on_bible_read(self) -> None:
         """Handle explicit local chapter navigation, not a module opening."""
         message = self.kai_personality.on_bible_read()
         if self._window is not None:
+            self._window.kai.set_bible_absence_state(0)
             self._window.dismiss_kai_messages({"holy_book_absence"})
             self._window.kai.note_activity()
         if message is not None:

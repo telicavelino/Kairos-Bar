@@ -30,10 +30,22 @@ class TestSafeOutputPath(unittest.TestCase):
     def test_collision_adds_suffix_and_never_overwrites(self):
         with tempfile.TemporaryDirectory() as out_dir:
             first = safe_output_path("/tmp/foto.png", out_dir, ".jpg")
-            Path(first).touch()
             second = safe_output_path("/tmp/foto.png", out_dir, ".jpg")
             self.assertNotEqual(first, second)
+            self.assertTrue(Path(first).exists())
             self.assertTrue(os.path.basename(second).startswith("foto_"))
+
+
+    def test_dangling_symlink_is_never_selected_as_output(self):
+        with tempfile.TemporaryDirectory() as root:
+            out_dir = Path(root) / "out"
+            out_dir.mkdir()
+            external = Path(root) / "outside.jpg"
+            (out_dir / "foto.jpg").symlink_to(external)
+            selected = Path(safe_output_path("/tmp/foto.png", str(out_dir), ".jpg"))
+            self.assertNotEqual(selected, out_dir / "foto.jpg")
+            self.assertTrue(selected.exists())
+            self.assertFalse(external.exists())
 
 
 class TestImageConversions(unittest.TestCase):
@@ -193,9 +205,12 @@ class TestVideoConversions(unittest.TestCase):
             out_file = cmd[-1]
             Path(out_file).write_bytes(b"\x1a\x45\xdf\xa3" + b"\x00" * 64)
             proc = MagicMock()
-            proc.stderr = iter(["frame= 10 time=00:00:05.00 bitrate=100kbits/s\n"])
+            proc.communicate.return_value = (
+                "",
+                "frame= 10 time=00:00:05.00 bitrate=100kbits/s\n",
+            )
             proc.returncode = 0
-            proc.wait.return_value = 0
+            proc.poll.return_value = 0
             return proc
 
         mock_popen.side_effect = fake_popen

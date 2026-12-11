@@ -415,9 +415,17 @@ class NotesPopoverGtkTests(unittest.TestCase):
                 text_colors.append((dark_color.red, dark_color.green, dark_color.blue))
                 provider.load_from_string(build_theme_css("white"))
                 controller.apply_theme("white")
-                white_color = controller.root.get_color()
-                text_colors.append((white_color.red, white_color.green, white_color.blue))
-                GLib.timeout_add(100, close_popover)
+                controller.root.queue_draw()
+
+                def read_updated_style():
+                    white_color = controller.root.get_color()
+                    text_colors.append((white_color.red, white_color.green, white_color.blue))
+                    GLib.timeout_add(50, close_popover)
+                    return GLib.SOURCE_REMOVE
+
+                # Let GTK process the CSS provider update before reading the
+                # computed style; an immediate get_color() can return stale data.
+                GLib.timeout_add(50, read_updated_style)
                 return GLib.SOURCE_REMOVE
 
             def timeout():

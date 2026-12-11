@@ -1,0 +1,9 @@
+kairos-bar (1.7.0~beta2-1) noble; urgency=medium
+
+  * Second public Linux beta: Kai emotion and Bible-reading improvements.
+  * Harden settings, clipboard, conversion paths and process cancellation.
+  * Bound calculator resources and improve artwork/window-context handling.
+  * Exclude backup and temporary files from binary packages.
+  * Add regression coverage for security and lifecycle fixes.
+
+ -- Avelino Cuenhe Télica <eulinoficial@gmail.com>  Sat, 12 Dec 2026 22:00:00 +0100

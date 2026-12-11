@@ -18,6 +18,7 @@ import re
 import shutil
 import subprocess
 import tempfile
+import time
 import zipfile
 from dataclasses import dataclass
 from functools import lru_cache
@@ -48,23 +49,98 @@ class ConversionResult:
         return None
 
 
+class ConversionCancelled(Exception):
+    """Raised when an active conversion is cancelled by its owner."""
+
+
+def _stop_process(proc: subprocess.Popen) -> None:
+    """Stop a process and its children without leaving orphaned converters."""
+    try:
+        if os.name == "posix":
+            import signal
+            os.killpg(proc.pid, signal.SIGTERM)
+        else:
+            proc.terminate()
+    except (ProcessLookupError, OSError):
+        pass
+    try:
+        proc.wait(timeout=2)
+    except subprocess.TimeoutExpired:
+        try:
+            if os.name == "posix":
+                import signal
+                os.killpg(proc.pid, signal.SIGKILL)
+            else:
+                proc.kill()
+        except (ProcessLookupError, OSError):
+            pass
+        proc.wait()
+    for stream in (proc.stdout, proc.stderr):
+        if stream is not None:
+            try:
+                stream.close()
+            except OSError:
+                pass
+
+
+def _run_cancellable(command: list[str], timeout: float, cancel_event=None):
+    """Run a converter with timeout and cooperative cancellation."""
+    proc = subprocess.Popen(
+        command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+        start_new_session=(os.name == "posix"),
+    )
+    started = time.monotonic()
+    while True:
+        if cancel_event is not None and cancel_event.is_set():
+            _stop_process(proc)
+            raise ConversionCancelled()
+        remaining = timeout - (time.monotonic() - started)
+        if remaining <= 0:
+            _stop_process(proc)
+            raise subprocess.TimeoutExpired(command, timeout)
+        try:
+            stdout, stderr = proc.communicate(timeout=min(0.2, remaining))
+            for stream in (proc.stdout, proc.stderr):
+                if stream is not None:
+                    stream.close()
+            return subprocess.CompletedProcess(command, proc.returncode, stdout, stderr)
+        except subprocess.TimeoutExpired:
+            continue
+
+
+def _discard_output(path: str | None) -> None:
+    if path:
+        try:
+            Path(path).unlink(missing_ok=True)
+        except OSError:
+            pass
+
+
 # ---------------------------------------------------------------------------
 # Utilitário: caminho de saída único
 # ---------------------------------------------------------------------------
 
 def safe_output_path(src_path: str, out_dir: str, out_ext: str) -> str:
     """Constrói um caminho de saída único sem nunca sobrescrever o original."""
+    directory = Path(out_dir)
+    directory.mkdir(parents=True, exist_ok=True, mode=0o700)
+    if directory.is_symlink():
+        raise OSError("A pasta de destino não pode ser um link simbólico.")
     stem = Path(src_path).stem
     ext = out_ext if out_ext.startswith(".") else f".{out_ext}"
-    candidate = os.path.join(out_dir, f"{stem}{ext}")
-    if not os.path.exists(candidate):
-        return candidate
-    counter = 1
+    counter = 0
     while True:
-        candidate = os.path.join(out_dir, f"{stem}_{counter}{ext}")
-        if not os.path.exists(candidate):
-            return candidate
-        counter += 1
+        name = f"{stem}{ext}" if counter == 0 else f"{stem}_{counter}{ext}"
+        candidate = directory / name
+        try:
+            fd = os.open(candidate, os.O_CREAT | os.O_EXCL | os.O_WRONLY | getattr(os, "O_NOFOLLOW", 0), 0o600)
+            os.close(fd)
+            return str(candidate)
+        except FileExistsError:
+            # lstat treats dangling symlinks as occupied names too.
+            counter += 1
+        except OSError:
+            raise
 
 
 # ---------------------------------------------------------------------------
@@ -346,7 +422,7 @@ class DocumentConverter:
     OUTPUT_FORMATS_FOR = _DOCUMENT_CONVERSIONS
 
     @staticmethod
-    def convert(src_path: str, out_format: str, out_dir: str) -> ConversionResult:
+    def convert(src_path: str, out_format: str, out_dir: str, cancel_event=None) -> ConversionResult:
         """Converte um documento para o formato de destino suportado."""
         src_ext = Path(src_path).suffix.lower()
         target_fmt = out_format.upper()
@@ -375,92 +451,58 @@ class DocumentConverter:
             )
 
         if src_ext == ".pdf" and target_fmt == "TXT":
-            return DocumentConverter._pdf_to_txt(src_path, out_dir)
+            return DocumentConverter._pdf_to_txt(src_path, out_dir, cancel_event)
 
-        return DocumentConverter._libreoffice_convert(src_path, src_ext, target_fmt, out_dir)
+        return DocumentConverter._libreoffice_convert(src_path, src_ext, target_fmt, out_dir, cancel_event)
 
     @staticmethod
-    def _pdf_to_txt(src_path: str, out_dir: str) -> ConversionResult:
+    def _pdf_to_txt(src_path: str, out_dir: str, cancel_event=None) -> ConversionResult:
         """Extrai texto de um PDF com pdftotext; falha se o PDF não tiver texto."""
         pdftotext = _pdftotext_binary()
         if not pdftotext:
             return ConversionResult(
-                success=False,
-                output_path=None,
-                error_message="A ferramenta pdftotext não está instalada no sistema.",
-                format_in=".pdf",
-                format_out="TXT",
+                False, None, "A ferramenta pdftotext não está instalada no sistema.", ".pdf", "TXT"
             )
 
         out_path = safe_output_path(src_path, out_dir, ".txt")
+
+        def failure(message: str) -> ConversionResult:
+            _discard_output(out_path)
+            return ConversionResult(False, None, message, ".pdf", "TXT")
+
         try:
-            result = subprocess.run(
+            result = _run_cancellable(
                 [pdftotext, "-enc", "UTF-8", src_path, out_path],
-                capture_output=True,
-                text=True,
-                timeout=30,
+                timeout=30, cancel_event=cancel_event,
             )
+        except ConversionCancelled:
+            _discard_output(out_path)
+            return ConversionResult(False, None, "Conversão cancelada.", ".pdf", "TXT")
         except subprocess.TimeoutExpired:
-            return ConversionResult(
-                success=False,
-                output_path=None,
-                error_message="A extração de texto do PDF excedeu o tempo limite (30 s).",
-                format_in=".pdf",
-                format_out="TXT",
-            )
+            return failure("A extração de texto do PDF excedeu o tempo limite (30 s).")
         except Exception as exc:  # noqa: BLE001
-            return ConversionResult(
-                success=False,
-                output_path=None,
-                error_message=f"Erro ao executar pdftotext: {exc}",
-                format_in=".pdf",
-                format_out="TXT",
-            )
+            return failure(f"Erro ao executar pdftotext: {exc}")
 
         if result.returncode != 0:
-            return ConversionResult(
-                success=False,
-                output_path=None,
-                error_message=f"Falha ao extrair texto do PDF: {result.stderr.strip()}",
-                format_in=".pdf",
-                format_out="TXT",
-            )
+            return failure(f"Falha ao extrair texto do PDF: {result.stderr.strip()}")
 
         if not os.path.exists(out_path):
-            return ConversionResult(
-                success=False,
-                output_path=None,
-                error_message="O ficheiro de texto extraído não foi criado.",
-                format_in=".pdf",
-                format_out="TXT",
-            )
+            return failure("O ficheiro de texto extraído não foi criado.")
 
         try:
             content = Path(out_path).read_text(encoding="utf-8", errors="replace")
         except OSError as exc:
-            return ConversionResult(
-                success=False,
-                output_path=None,
-                error_message=f"Não foi possível validar o ficheiro extraído: {exc}",
-                format_in=".pdf",
-                format_out="TXT",
-            )
+            return failure(f"Não foi possível validar o ficheiro extraído: {exc}")
 
         if not content.strip():
             try:
                 os.unlink(out_path)
             except OSError:
                 pass
-            return ConversionResult(
-                success=False,
-                output_path=None,
-                error_message=(
+            return failure((
                     "Este PDF não possui texto extraível "
                     "(pode ser um documento digitalizado ou composto apenas por imagens)."
-                ),
-                format_in=".pdf",
-                format_out="TXT",
-            )
+                ))
 
         return ConversionResult(
             success=True,
@@ -472,21 +514,22 @@ class DocumentConverter:
 
     @staticmethod
     def _libreoffice_convert(
-        src_path: str, src_ext: str, target_fmt: str, out_dir: str
+        src_path: str, src_ext: str, target_fmt: str, out_dir: str, cancel_event=None
     ) -> ConversionResult:
         """Executa conversão de documento via LibreOffice headless em perfil isolado."""
         lo_binary = _libreoffice_binary()
         if not lo_binary:
             return ConversionResult(
-                success=False,
-                output_path=None,
-                error_message="O LibreOffice não está instalado ou não foi encontrado.",
-                format_in=src_ext,
-                format_out=target_fmt,
+                False, None, "O LibreOffice não está instalado ou não foi encontrado.",
+                src_ext, target_fmt,
             )
 
         out_ext = f".{target_fmt.lower()}"
         final_path = safe_output_path(src_path, out_dir, out_ext)
+
+        def failure(message: str) -> ConversionResult:
+            _discard_output(final_path)
+            return ConversionResult(False, None, message, src_ext, target_fmt)
 
         # Usar subpasta temporária para o LibreOffice escrever sem colidir com ficheiros existentes
         with tempfile.TemporaryDirectory(prefix="kairos_lo_out_") as lo_out_dir, \
@@ -502,64 +545,31 @@ class DocumentConverter:
                 src_path,
             ]
             try:
-                result = subprocess.run(cmd, capture_output=True, text=True, timeout=60)
+                result = _run_cancellable(cmd, timeout=60, cancel_event=cancel_event)
+            except ConversionCancelled:
+                _discard_output(final_path)
+                return ConversionResult(False, None, "Conversão cancelada.", src_ext, target_fmt)
             except subprocess.TimeoutExpired:
-                return ConversionResult(
-                    success=False,
-                    output_path=None,
-                    error_message="O LibreOffice excedeu o tempo limite (60 s).",
-                    format_in=src_ext,
-                    format_out=target_fmt,
-                )
+                return failure("O LibreOffice excedeu o tempo limite (60 s).")
             except Exception as exc:  # noqa: BLE001
-                return ConversionResult(
-                    success=False,
-                    output_path=None,
-                    error_message=f"Erro ao executar o LibreOffice: {exc}",
-                    format_in=src_ext,
-                    format_out=target_fmt,
-                )
+                return failure(f"Erro ao executar o LibreOffice: {exc}")
 
             if result.returncode != 0:
                 err = (result.stderr or result.stdout).strip()
-                return ConversionResult(
-                    success=False,
-                    output_path=None,
-                    error_message=f"O LibreOffice terminou com erro (código {result.returncode}): {err}",
-                    format_in=src_ext,
-                    format_out=target_fmt,
-                )
+                return failure(f"O LibreOffice terminou com erro (código {result.returncode}): {err}")
 
             produced = os.path.join(lo_out_dir, f"{Path(src_path).stem}{out_ext}")
             if not os.path.exists(produced) or os.path.getsize(produced) == 0:
-                return ConversionResult(
-                    success=False,
-                    output_path=None,
-                    error_message="O LibreOffice terminou mas o ficheiro de saída está ausente ou vazio.",
-                    format_in=src_ext,
-                    format_out=target_fmt,
-                )
+                return failure("O LibreOffice terminou mas o ficheiro de saída está ausente ou vazio.")
 
             # Validação de assinatura do ficheiro gerado
             if target_fmt == "PDF":
                 with open(produced, "rb") as fh:
                     if not fh.read(4).startswith(b"%PDF"):
-                        return ConversionResult(
-                            success=False,
-                            output_path=None,
-                            error_message="O PDF gerado falhou a validação de assinatura.",
-                            format_in=src_ext,
-                            format_out=target_fmt,
-                        )
+                        return failure("O PDF gerado falhou a validação de assinatura.")
             elif target_fmt in ("DOCX", "ODT"):
                 if not zipfile.is_zipfile(produced):
-                    return ConversionResult(
-                        success=False,
-                        output_path=None,
-                        error_message=f"O ficheiro {target_fmt} gerado falhou a validação estrutural.",
-                        format_in=src_ext,
-                        format_out=target_fmt,
-                    )
+                    return failure(f"O ficheiro {target_fmt} gerado falhou a validação estrutural.")
 
             shutil.move(produced, final_path)
 
@@ -597,6 +607,7 @@ def _convert_video_gstreamer(
     target_fmt: str,
     out_path: str,
     progress_cb: Callable[[float], None] | None = None,
+    cancel_event=None,
 ) -> ConversionResult:
     """Transcode one video through GStreamer's decode/encode/mux pipeline."""
     src_ext = Path(src_path).suffix.lower()
@@ -699,6 +710,9 @@ def _convert_video_gstreamer(
     last_progress = -1
     try:
         while True:
+            if cancel_event is not None and cancel_event.is_set():
+                failure = "__CANCELLED__"
+                break
             message = bus.timed_pop_filtered(100 * gst.MSECOND, terminal)
             if message is not None:
                 if message.type == gst.MessageType.ERROR:
@@ -762,6 +776,7 @@ class VideoConverter:
         out_format: str,
         out_dir: str,
         progress_cb: Callable[[float], None] | None = None,
+        cancel_event=None,
     ) -> ConversionResult:
         """Converte um vídeo preservando resolução, proporção e áudio."""
         src_ext = Path(src_path).suffix.lower()
@@ -792,6 +807,7 @@ class VideoConverter:
         ffmpeg = _ffmpeg_binary()
         if not ffmpeg:
             if not _gstreamer_target_available(target_fmt):
+                _discard_output(out_path)
                 return ConversionResult(
                     success=False,
                     output_path=None,
@@ -799,11 +815,17 @@ class VideoConverter:
                     format_in=src_ext,
                     format_out=target_fmt,
                 )
-            return _convert_video_gstreamer(
-                src_path, target_fmt, out_path, progress_cb
+            result = _convert_video_gstreamer(
+                src_path, target_fmt, out_path, progress_cb, cancel_event
             )
+            if not result.success:
+                _discard_output(out_path)
+            return result
 
-        duration_s = _probe_duration(ffmpeg, src_path)
+        duration_s = _probe_duration(ffmpeg, src_path, cancel_event)
+        if cancel_event is not None and cancel_event.is_set():
+            _discard_output(out_path)
+            return ConversionResult(False, None, "Conversão cancelada.", src_ext, target_fmt)
         codec_args = _VIDEO_CODEC_ARGS[target_fmt]
         cmd = [ffmpeg, "-y", "-i", src_path, *codec_args, out_path]
 
@@ -813,8 +835,10 @@ class VideoConverter:
                 stdout=subprocess.PIPE,
                 stderr=subprocess.PIPE,
                 text=True,
+                start_new_session=(os.name == "posix"),
             )
         except Exception as exc:  # noqa: BLE001
+            _discard_output(out_path)
             return ConversionResult(
                 success=False,
                 output_path=None,
@@ -824,15 +848,50 @@ class VideoConverter:
             )
 
         stderr_lines: list[str] = []
-        if proc.stderr:
-            for line in proc.stderr:
-                stderr_lines.append(line)
-                if progress_cb is not None and duration_s > 0 and "time=" in line:
+        cancelled = False
+        last_progress = 0.0
+
+        def update_progress(stderr_text) -> None:
+            nonlocal last_progress
+            if isinstance(stderr_text, bytes):
+                stderr_text = stderr_text.decode("utf-8", "replace")
+            if not stderr_text:
+                return
+            stderr_lines[:] = stderr_text.splitlines(keepends=True)
+            if progress_cb is not None and duration_s > 0:
+                for line in stderr_text.splitlines():
                     elapsed = _parse_ffmpeg_time(line)
-                    if elapsed is not None:
+                    if elapsed is not None and elapsed > last_progress:
+                        last_progress = elapsed
                         progress_cb(min(1.0, elapsed / duration_s))
 
-        proc.wait()
+        try:
+            while True:
+                if cancel_event is not None and cancel_event.is_set():
+                    cancelled = True
+                    _stop_process(proc)
+                    break
+                try:
+                    _stdout, stderr_text = proc.communicate(timeout=0.2)
+                    update_progress(stderr_text)
+                    break
+                except subprocess.TimeoutExpired as timeout:
+                    update_progress(timeout.stderr)
+                    continue
+            if proc.stderr and proc.poll() is not None:
+                # communicate() drains the pipe; this branch is only a safety
+                # fallback for implementations that leave unread data.
+                pass
+        finally:
+            if proc.poll() is None and cancel_event is not None and cancel_event.is_set():
+                proc.kill()
+                proc.wait()
+        if cancelled or (cancel_event is not None and cancel_event.is_set()):
+            try:
+                os.unlink(out_path)
+            except OSError:
+                pass
+            return ConversionResult(False, None, "Conversão cancelada.", src_ext, target_fmt)
 
         if proc.returncode != 0:
             if os.path.exists(out_path):
@@ -870,7 +929,7 @@ class VideoConverter:
         )
 
 
-def _probe_duration(ffmpeg: str, path: str) -> float:
+def _probe_duration(ffmpeg: str, path: str, cancel_event=None) -> float:
     """Obtém a duração do vídeo em segundos usando ffprobe ou FFmpeg."""
     ffprobe = shutil.which("ffprobe")
     tool = ffprobe or ffmpeg
@@ -881,8 +940,10 @@ def _probe_duration(ffmpeg: str, path: str) -> float:
         path,
     ]
     try:
-        result = subprocess.run(cmd, capture_output=True, text=True, timeout=10)
+        result = _run_cancellable(cmd, timeout=10, cancel_event=cancel_event)
         return float(result.stdout.strip())
+    except ConversionCancelled:
+        return 0.0
     except Exception:  # noqa: BLE001
         return 0.0
 

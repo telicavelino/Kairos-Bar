@@ -4,7 +4,11 @@ from __future__ import annotations
 
 import json
 import logging
+import os
+import shutil
+import tempfile
 import threading
+import time
 from copy import deepcopy
 from pathlib import Path
 from typing import Any
@@ -89,11 +93,20 @@ class Settings:
         self.path = path or settings_file()
         self.values = deepcopy(DEFAULTS)
         self._lock = threading.RLock()
+        self._recovery_backup_ok = True
         self.load()
 
     def load(self) -> None:
         try:
+            if self.path.parent.is_symlink():
+                raise OSError("Settings directory cannot be a symlink")
+            self.path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+            os.chmod(self.path.parent, 0o700)
+            if self.path.exists() and not self.path.is_symlink():
+                os.chmod(self.path, 0o600)
             stored = json.loads(self.path.read_text(encoding="utf-8"))
+            if not isinstance(stored, dict):
+                raise ValueError("Settings root must be a JSON object")
             if isinstance(stored, dict):
                 needs_save = False
                 # Retain deprecated settings as inert values. This lets newer
@@ -123,13 +136,78 @@ class Settings:
                             modules.append("notes")
                         stored["notes_visibility_migrated"] = True
                         needs_save = True
-                self.values.update(stored)
+                validated = {}
+                for key, value in stored.items():
+                    if key in DEFAULTS and not self._valid_value(key, value):
+                        LOGGER.warning("Ignoring invalid setting %s", key)
+                        continue
+                    validated[key] = value
+                self.values.update(validated)
                 if needs_save:
                     self.save()
         except FileNotFoundError:
             return
-        except (OSError, json.JSONDecodeError) as error:
+        except (OSError, ValueError) as error:
             LOGGER.warning("Could not read settings at %s: %s", self.path, error)
+            self._recovery_backup_ok = self._preserve_corrupt_file()
+
+    @staticmethod
+    def _valid_value(key: str, value: Any) -> bool:
+        default = DEFAULTS.get(key)
+        if key == "timer_state":
+            if not isinstance(value, dict):
+                return False
+            numeric = {"remaining", "initial_seconds", "deadline", "focus_seconds", "break_seconds", "cycles"}
+            strings = {"mode", "segment", "status"}
+            if not all(
+                (name not in value) or
+                (isinstance(item, (int, float)) and not isinstance(item, bool) and 0 <= item < 10**12 if name in numeric else
+                 isinstance(item, str) if name in strings else True)
+                for name, item in value.items()
+            ):
+                return False
+            return (
+                value.get("mode", "timer") in {"timer", "pomodoro"}
+                and value.get("segment", "timer") in {"timer", "focus", "break"}
+                and value.get("status", "idle") in {"idle", "running", "paused", "finished"}
+            )
+        if isinstance(default, bool):
+            return isinstance(value, bool)
+        if isinstance(default, int):
+            return isinstance(value, int) and not isinstance(value, bool) and 0 <= value <= 1000000
+        if isinstance(default, str):
+            return isinstance(value, str) and len(value) <= 16384
+        if isinstance(default, list):
+            if not isinstance(value, list) or len(value) > 10000:
+                return False
+            if key in {"clipboard_history", "productivity_items", "flow_profiles", "holy_touch_verse_favorites", "holy_touch_pending_verse_notifications", "holy_touch_snoozes", "holy_touch_verse_slots", "holy_touch_walk_slots"}:
+                return all(isinstance(item, dict) for item in value)
+            # Some legacy Bible/activity ledgers intentionally preserve
+            # unparsed records; do not discard user data during migration.
+            return True
+        if isinstance(default, dict):
+            return isinstance(value, dict)
+        return True
+
+    def _preserve_corrupt_file(self) -> bool:
+        try:
+            if self.path.parent.is_symlink():
+                return False
+            if not self.path.exists():
+                return True
+            if not self.path.is_file() or self.path.is_symlink():
+                return False
+            backup = self.path.with_name(f"{self.path.name}.corrupt-{int(time.time())}")
+            suffix = 0
+            while backup.exists():
+                suffix += 1
+                backup = self.path.with_name(f"{self.path.name}.corrupt-{int(time.time())}-{suffix}")
+            shutil.copy2(self.path, backup)
+            os.chmod(backup, 0o600)
+            return True
+        except OSError as error:
+            LOGGER.error("Could not preserve corrupt settings at %s: %s", self.path, error)
+            return False
 
     def get(self, key: str, default: Any = None) -> Any:
         with self._lock:
@@ -137,18 +215,45 @@ class Settings:
 
     def set(self, key: str, value: Any) -> None:
         with self._lock:
+            if key in DEFAULTS and not self._valid_value(key, value):
+                LOGGER.warning("Refusing invalid setting value for %s", key)
+                return
             self.values[key] = value
             self.save()
 
     def save(self) -> None:
         with self._lock:
             try:
-                self.path.parent.mkdir(parents=True, exist_ok=True)
-                temporary = self.path.with_suffix(".tmp")
-                temporary.write_text(
-                    json.dumps(self.values, indent=2, ensure_ascii=False) + "\n",
-                    encoding="utf-8",
-                )
-                temporary.replace(self.path)
+                if not self._recovery_backup_ok:
+                    LOGGER.error("Refusing to overwrite settings because the corrupt original was not preserved")
+                    return
+                self.path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+                if self.path.parent.is_symlink():
+                    raise OSError("Settings directory cannot be a symlink")
+                os.chmod(self.path.parent, 0o700)
+                payload = (json.dumps(self.values, indent=2, ensure_ascii=False) + "\n").encode("utf-8")
+                fd, temporary_name = tempfile.mkstemp(prefix=".settings-", suffix=".tmp", dir=self.path.parent)
+                try:
+                    os.fchmod(fd, 0o600)
+                    with os.fdopen(fd, "wb") as stream:
+                        stream.write(payload)
+                        stream.flush()
+                        os.fsync(stream.fileno())
+                    os.replace(temporary_name, self.path)
+                    dir_fd = os.open(self.path.parent, os.O_RDONLY | getattr(os, "O_DIRECTORY", 0))
+                    try:
+                        os.fsync(dir_fd)
+                    finally:
+                        os.close(dir_fd)
+                except Exception:
+                    try:
+                        os.close(fd)
+                    except OSError:
+                        pass
+                    try:
+                        os.unlink(temporary_name)
+                    except OSError:
+                        pass
+                    raise
             except OSError as error:
                 LOGGER.error("Could not save settings at %s: %s", self.path, error)

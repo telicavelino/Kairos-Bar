@@ -391,26 +391,49 @@ _LAUNCHER_POOL = __import__("concurrent.futures").futures.ThreadPoolExecutor(max
 
 
 def _safe_calculate(expression: str):
-    if len(expression) > 160:
+    """Evaluate a small arithmetic grammar with strict CPU/memory bounds."""
+    if not isinstance(expression, str) or len(expression) > 160:
         raise ValueError("Expressão demasiado longa")
-    allowed = (ast.Expression, ast.BinOp, ast.UnaryOp, ast.Constant, ast.Add, ast.Sub, ast.Mult, ast.Div, ast.FloorDiv, ast.Mod, ast.Pow, ast.USub, ast.UAdd, ast.Load)
     tree = ast.parse(expression, mode="eval")
-    if any(not isinstance(node, allowed) for node in ast.walk(tree)):
+    nodes = list(ast.walk(tree))
+    if len(nodes) > 40:
+        raise ValueError("Expressão demasiado complexa")
+    allowed_ops = {ast.Add: lambda a, b: a + b, ast.Sub: lambda a, b: a - b,
+                   ast.Mult: lambda a, b: a * b, ast.Div: lambda a, b: a / b,
+                   ast.FloorDiv: lambda a, b: a // b, ast.Mod: lambda a, b: a % b}
+    def bounded(value):
+        if isinstance(value, int):
+            if value.bit_length() > 4096:
+                raise ValueError("Resultado demasiado grande")
+        elif not isinstance(value, (int, float)) or not math.isfinite(value) or abs(value) > 1e100:
+            raise ValueError("Resultado inválido")
+        return value
+    def visit(node, depth=0):
+        if depth > 16:
+            raise ValueError("Expressão demasiado profunda")
+        if isinstance(node, ast.Expression):
+            return visit(node.body, depth + 1)
+        if isinstance(node, ast.Constant) and isinstance(node.value, (int, float)) and not isinstance(node.value, bool):
+            return bounded(node.value)
+        if isinstance(node, ast.UnaryOp) and isinstance(node.op, (ast.UAdd, ast.USub)):
+            value = visit(node.operand, depth + 1)
+            return bounded(value if isinstance(node.op, ast.UAdd) else -value)
+        if isinstance(node, ast.BinOp):
+            left, right = visit(node.left, depth + 1), visit(node.right, depth + 1)
+            if isinstance(node.op, ast.Pow):
+                if not isinstance(right, (int, float)) or abs(right) > 100 or (isinstance(left, (int, float)) and abs(left) > 1e6):
+                    raise ValueError("Potência demasiado grande")
+                if isinstance(left, int) and isinstance(right, int) and right >= 0 and left not in (-1, 0, 1) and left.bit_length() * right > 4096:
+                    raise ValueError("Resultado demasiado grande")
+                return bounded(pow(left, right))
+            for op_type, operation in allowed_ops.items():
+                if isinstance(node.op, op_type):
+                    return bounded(operation(left, right))
         raise ValueError("Expressão não suportada")
-    if any(
-        isinstance(node, ast.BinOp)
-        and isinstance(node.op, ast.Pow)
-        and isinstance(node.right, ast.Constant)
-        and abs(node.right.value) > 1000
-        for node in ast.walk(tree)
-    ):
-        raise ValueError("Expoente demasiado grande")
-    if any(isinstance(node, ast.Constant) and (not isinstance(node.value, (int, float)) or abs(node.value) > 1e100) for node in ast.walk(tree)):
-        raise ValueError("Valor inválido")
-    result = eval(compile(tree, "<calculator>", "eval"), {"__builtins__": {}}, {})
-    if not math.isfinite(result):
-        raise ValueError("Resultado inválido")
-    return result
+    try:
+        return visit(tree)
+    except (OverflowError, ZeroDivisionError) as error:
+        raise ValueError("Operação matemática inválida") from error
 
 
 def _tools_result_label(text: str) -> Gtk.Label:

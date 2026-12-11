@@ -116,6 +116,9 @@ class KaiPopover(Gtk.Popover):
         self._bar_position = bar_position
         self.set_parent(kai_widget)
         self.set_has_arrow(True)
+        # Limites de largura: compacto em ecrãs pequenos, sem crescer
+        # excessivamente em ecrãs largos.
+        self.set_size_request(220, -1)
         self.connect("closed", self._on_popover_closed)
 
         # Fechar com Escape
@@ -141,7 +144,7 @@ class KaiPopover(Gtk.Popover):
         self._stack.add_named(self._page_error,    "error")
 
         # Cabeçalho com título KAI em maiúsculas e verde oficial + botão fechar Lucide
-        header = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        header = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=5)
         header.set_halign(Gtk.Align.FILL)
         title_lbl = Gtk.Label(label="KAI")
         title_lbl.add_css_class("popover-heading")
@@ -160,11 +163,11 @@ class KaiPopover(Gtk.Popover):
         header.append(title_lbl)
         header.append(close_btn)
 
-        outer = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
-        outer.set_margin_top(10)
-        outer.set_margin_bottom(10)
-        outer.set_margin_start(14)
-        outer.set_margin_end(14)
+        outer = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=5)
+        outer.set_margin_top(6)
+        outer.set_margin_bottom(6)
+        outer.set_margin_start(9)
+        outer.set_margin_end(9)
         outer.append(header)
         outer.append(self._stack)
         self.set_child(outer)
@@ -196,6 +199,10 @@ class KaiPopover(Gtk.Popover):
         else:
             self._show_idle()
         self._present_and_popup()
+
+    def shutdown(self) -> None:
+        """Stop queued and active conversions when the owning window closes."""
+        self._manager.shutdown()
 
     def _on_popover_closed(self, _popover: Gtk.Popover) -> None:
         # Keep Kai near the received file while the file page is open. If the
@@ -249,11 +256,11 @@ class KaiPopover(Gtk.Popover):
         )
 
     def _build_idle_page(self) -> Gtk.Box:
-        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=5)
         box.set_halign(Gtk.Align.CENTER)
 
         icon = Gtk.Image.new_from_icon_name("plus-symbolic")
-        icon.set_pixel_size(32)
+        icon.set_pixel_size(22)
         icon.set_opacity(0.55)
         box.append(icon)
 
@@ -273,7 +280,7 @@ class KaiPopover(Gtk.Popover):
         return box
 
     def _build_files_page(self) -> Gtk.Box:
-        outer = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+        outer = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=7)
 
         # Cabeçalho
         heading = Gtk.Label()
@@ -290,7 +297,7 @@ class KaiPopover(Gtk.Popover):
         outer.append(Gtk.Separator(orientation=Gtk.Orientation.HORIZONTAL))
 
         # Formato de saída (botões toggle, sem Gtk.DropDown para não perder foco em X11)
-        fmt_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        fmt_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=5)
         fmt_row.set_halign(Gtk.Align.FILL)
         fmt_lbl = Gtk.Label(label="Converter para:")
         fmt_lbl.set_xalign(0)
@@ -305,7 +312,7 @@ class KaiPopover(Gtk.Popover):
         outer.append(fmt_row)
 
         # Directório de saída
-        dir_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        dir_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=5)
         dir_lbl = Gtk.Label(label="Pasta de destino:")
         dir_lbl.set_xalign(0)
         dir_lbl.set_hexpand(True)
@@ -315,8 +322,8 @@ class KaiPopover(Gtk.Popover):
         self._dir_entry.set_focusable(True)
         self._dir_entry.set_focus_on_click(True)
         self._dir_entry.set_text(_DEFAULT_OUTPUT_DIR)
-        self._dir_entry.set_width_chars(26)
-        self._dir_entry.set_max_width_chars(32)
+        self._dir_entry.set_width_chars(10)
+        self._dir_entry.set_max_width_chars(12)
         self._dir_entry.set_tooltip_text("Pasta onde os ficheiros convertidos serão guardados")
         _enable_entry_focus(self._dir_entry)
         dir_row.append(dir_lbl)

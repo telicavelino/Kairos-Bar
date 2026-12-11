@@ -35,16 +35,38 @@ class KaiBehaviorTests(unittest.TestCase):
         resolution = KaiBehavior.resolve_motor("FLY_AROUND")
         self.assertEqual((resolution.expression, resolution.kind), ("neutral", "unknown"))
 
-    def test_transitions_return_to_neutral_and_duplicate_motor_is_not_replayed(self):
+    def test_emotional_expression_persists_through_idle_and_duplicate_motor_is_not_replayed(self):
         applied: list[str] = []
         behavior = KaiBehavior(applied.append)
 
         behavior.receive_motor("CHEER")
         behavior.receive_motor("CHEER")
         behavior.receive_motor(None)
+        behavior.receive_motor("WANDER")
 
-        self.assertEqual(applied, ["happy", "neutral"])
-        self.assertEqual(behavior.latest_resolution.kind, "idle")
+        self.assertEqual(applied, ["happy"])
+        self.assertEqual(behavior.latest_resolution.kind, "non_visual")
+
+    def test_new_emotional_stimulus_replaces_the_persistent_mood(self):
+        applied: list[str] = []
+        behavior = KaiBehavior(applied.append)
+
+        behavior.receive_motor("SAD")
+        behavior.receive_motor(None)
+        behavior.receive_motor("ANGRY")
+        behavior.receive_motor(None)
+        behavior.receive_motor("CHEER")
+
+        self.assertEqual(applied, ["melancholic", "angry", "happy"])
+
+    def test_explicit_reset_is_the_only_non_emotional_return_to_neutral(self):
+        applied: list[str] = []
+        behavior = KaiBehavior(applied.append)
+        behavior.receive_motor("SAD")
+        behavior.reset()
+        behavior.receive_motor(None)
+
+        self.assertEqual(applied, ["melancholic", "neutral"])
 
     def test_utility_release_can_reapply_the_same_still_current_motor(self):
         applied: list[str] = []

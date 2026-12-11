@@ -21,6 +21,7 @@ from kairos_bar.interface.bar.kai import (
     EYE_SHAPES,
     KAI_GREEN_HEX,
     KAI_GREEN_RGB,
+    KAI_RED_RGB,
     KaiAnimator,
     KaiConfig,
     KaiRenderer,
@@ -69,6 +70,68 @@ class KaiTests(unittest.TestCase):
                 if a == 255 and abs(r - 29) <= 2 and abs(g - 185) <= 2 and abs(b - 84) <= 2:
                     green_pixels += 1
         self.assertGreater(green_pixels, 100)
+
+    def test_angry_expression_is_available_and_renders_on_the_existing_two_square_face(self):
+        self.assertIn("angry", EYE_SHAPES)
+        state = KaiState()
+        state.set_expression("angry")
+        state.current_shape = dict(state.target_shape)
+        surface = cairo.ImageSurface(cairo.FORMAT_ARGB32, 80, 56)
+        KaiRenderer.draw(cairo.Context(surface), 80, 56, state)
+        surface.flush()
+        self.assertGreater(sum(surface.get_data()), 0)
+
+    def test_red_eyes_render_in_red_without_changing_the_eye_geometry(self):
+        state = KaiState(red_eyes=True)
+        state.set_expression("angry")
+        state.current_shape = dict(state.target_shape)
+        surface = cairo.ImageSurface(cairo.FORMAT_ARGB32, 80, 56)
+        KaiRenderer.draw(cairo.Context(surface), 80, 56, state)
+        surface.flush()
+        data = bytes(surface.get_data())
+        stride = surface.get_stride()
+        red_pixels = 0
+        for y in range(8, 48):
+            for x in range(8, 72):
+                offset = y * stride + x * 4
+                blue, green, red, alpha = data[offset:offset + 4]
+                if alpha == 255 and abs(red - 229) <= 2 and abs(green - 57) <= 2 and abs(blue - 53) <= 2:
+                    red_pixels += 1
+        self.assertGreater(red_pixels, 100)
+
+    def test_bible_absence_activates_red_eyes_on_day_ten_and_clears_on_return(self):
+        if Gdk.Display.get_default() is None:
+            self.skipTest("No active GDK display")
+        widget = KaiWidget()
+        try:
+            widget.set_bible_absence_state(9)
+            self.assertFalse(widget.state.red_eyes)
+            widget.set_bible_absence_state(10)
+            self.assertTrue(widget.state.red_eyes)
+            widget.set_bible_absence_state(0)
+            self.assertFalse(widget.state.red_eyes)
+        finally:
+            widget.shutdown()
+
+    def test_poke_blink_can_close_only_the_struck_eye(self):
+        state = KaiState(left_blink_open=0.08, right_blink_open=1.0)
+        surface = cairo.ImageSurface(cairo.FORMAT_ARGB32, 80, 56)
+        KaiRenderer.draw(cairo.Context(surface), 80, 56, state)
+        surface.flush()
+        data = bytes(surface.get_data())
+        stride = surface.get_stride()
+
+        def green_pixels(x0, x1):
+            count = 0
+            for y in range(10, 46):
+                for x in range(x0, x1):
+                    offset = y * stride + x * 4
+                    blue, green, red, alpha = data[offset:offset + 4]
+                    if alpha == 255 and abs(red - 29) <= 2 and abs(green - 185) <= 2 and abs(blue - 84) <= 2:
+                        count += 1
+            return count
+
+        self.assertLess(green_pixels(8, 32), green_pixels(48, 72) * 0.25)
 
     def test_every_neural_expression_renders_inside_the_existing_cairo_surface(self):
         for expression in MOTOR_EXPRESSIONS.values():
@@ -179,7 +242,7 @@ class KaiTests(unittest.TestCase):
         self.assertLessEqual(min_w, 120)
         self.assertLessEqual(min_h, 30)
 
-    def test_clicking_kai_opens_popover_without_cancelling_petting(self):
+    def test_kai_popover_requires_double_click_without_cancelling_petting(self):
         if Gdk.Display.get_default() is None:
             self.skipTest("No active GDK display")
         widget = KaiWidget()
@@ -196,10 +259,10 @@ class KaiTests(unittest.TestCase):
         widget._petting_tracker.confirmed = True
         try:
             widget._on_click_released(None, 1, 10, 10)
-            self.assertEqual(opened, [True])
+            self.assertEqual(opened, [])
             self.assertTrue(widget._petting_tracker.active)
-            widget._on_click_released(None, 1, 10, 10)
-            self.assertEqual(opened, [True, False])
+            widget._on_click_released(None, 2, 10, 10)
+            self.assertEqual(opened, [True])
             self.assertTrue(widget._petting_tracker.active)
             self.assertTrue(widget._petting_tracker.confirmed)
         finally:
@@ -223,6 +286,7 @@ class KaiTests(unittest.TestCase):
         if Gdk.Display.get_default() is None:
             self.skipTest("No active GDK display")
         widget = KaiWidget()
+        widget.animator.start()
         widget.configure_movement(1_000, 60, [])
         events = []
         widget.set_personality_event_handler(
@@ -235,11 +299,17 @@ class KaiTests(unittest.TestCase):
         try:
             widget._on_manual_drag_begin(gesture, 20, 12)
             self.assertEqual(widget.movement.owner, "manual_drag")
+            widget._on_manual_drag_update(gesture, -60, 0)
+            self.assertEqual(widget.animator._drag_tilt_direction, -1.0)
+            widget.animator._on_frame()
+            self.assertLess(widget.state.tilt, 0.0)
             widget._on_manual_drag_update(gesture, 240, 0)
+            self.assertEqual(widget.animator._drag_tilt_direction, 1.0)
             for _ in range(40):
                 widget.movement.advance(0.016)
             self.assertGreater(widget.movement.x, 500)
             widget._on_manual_drag_end(gesture, 240, 0)
+            self.assertEqual(widget.animator._drag_tilt_direction, 0.0)
             self.assertEqual(widget.movement.owner, "rest")
             self.assertEqual(events[0][0], "manual_drag_completed")
             for _ in range(1_000):

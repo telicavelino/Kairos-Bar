@@ -181,8 +181,6 @@ def build_bible_popover(settings, on_read=None) -> Gtk.Widget:
                 for num, text in data["verses"]
             ]
             verses_label.set_markup("\n".join(lines))
-            if user_initiated and callable(on_read):
-                on_read()
         except Exception as err:
             verses_label.set_text(f"Erro ao carregar capítulo: {err}")
 

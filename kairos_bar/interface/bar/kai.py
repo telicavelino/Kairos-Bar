@@ -22,6 +22,7 @@ gi.require_version("Gtk", "4.0")
 gi.require_version("Gdk", "4.0")
 from gi.repository import Gdk, Gio, GLib, Gtk
 
+from kairos_bar.core.kai_affect import KaiAffectEngine
 from kairos_bar.core.kai_messages import KaiMessage, KaiMessageCategory
 from kairos_bar.core.kai_personality import KaiPettingTracker
 from kairos_bar.core.kai_stimuli import POKE_PULSE_SECONDS, KaiStimuli
@@ -34,6 +35,8 @@ if TYPE_CHECKING:
 
 KAI_GREEN_HEX = "#1DB954"
 KAI_GREEN_RGB = (29 / 255.0, 185 / 255.0, 84 / 255.0)
+KAI_RED_HEX = "#E53935"
+KAI_RED_RGB = (229 / 255.0, 57 / 255.0, 53 / 255.0)
 
 EYE_SHAPES: dict[str, dict[str, float]] = {
     # Neutral: rounded square (w_ratio == h_ratio == 1.0)
@@ -51,6 +54,8 @@ EYE_SHAPES: dict[str, dict[str, float]] = {
     "calm": {"w_ratio": 1.00, "h_ratio": 0.88, "inner": 0.0, "outer": 0.0, "dy": 0.02},
     "sleepy": {"w_ratio": 1.00, "h_ratio": 0.48, "inner": 0.0, "outer": 0.0, "dy": 0.10},
     "frustrated": {"w_ratio": 1.05, "h_ratio": 0.72, "inner": 0.24, "outer": 0.04, "dy": 0.02},
+    # Persistent anger: stronger inward brow tilt, still only the two green squares.
+    "angry": {"w_ratio": 1.08, "h_ratio": 0.70, "inner": 0.34, "outer": 0.02, "dy": 0.015},
     "melancholic": {"w_ratio": 1.00, "h_ratio": 0.82, "inner": 0.04, "outer": 0.20, "dy": 0.06},
 }
 
@@ -90,10 +95,13 @@ class KaiState:
         default_factory=lambda: dict(EYE_SHAPES["neutral"])
     )
     blink_open: float = 1.0
+    left_blink_open: float = 1.0
+    right_blink_open: float = 1.0
     mouth_open: float = 0.0
     mouth_target: float = 0.0
     tilt: float = 0.0
     vertical_offset: float = 0.0
+    red_eyes: bool = False
 
     def set_expression(self, expression: str) -> None:
         if expression not in EYE_SHAPES:
@@ -171,15 +179,16 @@ class KaiRenderer:
 
         shape = state.current_shape
         eye_w = base_size * shape["w_ratio"]
-        eye_h = max(2.0, base_size * shape["h_ratio"] * state.blink_open)
         eye_y_center = center_y + shape["dy"] * base_size
-        corner_radius = min(eye_w, eye_h) * 0.26
 
-        red, green, blue = KAI_GREEN_RGB
+        red, green, blue = KAI_RED_RGB if state.red_eyes else KAI_GREEN_RGB
         ctx.set_source_rgb(red, green, blue)
 
         for side in (-1.0, 1.0):
             cx = center_x + side * (eye_center_dist / 2.0)
+            eye_blink = state.left_blink_open if side < 0 else state.right_blink_open
+            eye_h = max(2.0, base_size * shape["h_ratio"] * state.blink_open * eye_blink)
+            corner_radius = min(eye_w, eye_h) * 0.26
             x = cx - eye_w / 2.0
             y = eye_y_center - eye_h / 2.0
 
@@ -187,7 +196,7 @@ class KaiRenderer:
             cls._rounded_rect_path(ctx, x, y, eye_w, eye_h, corner_radius)
 
             # Optional eyelid slope clipping when eyes are open
-            if state.blink_open > 0.5 and (shape["inner"] > 0.01 or shape["outer"] > 0.01):
+            if state.blink_open * eye_blink > 0.5 and (shape["inner"] > 0.01 or shape["outer"] > 0.01):
                 ctx.clip()
                 inner_x = cx - side * (eye_w / 2.0)
                 outer_x = cx + side * (eye_w / 2.0)
@@ -250,8 +259,12 @@ class KaiAnimator:
         self._blink_phase = 0  # 0=idle, 1=closing, 2=opening
         self._running = False
         self._petting_direction = 0.0
+        self._drag_tilt_direction = 0.0
         self._petting_started_at: float | None = None
         self._celebration_until = 0.0
+        self._poke_blink_until = {"left": 0.0, "right": 0.0}
+        self._poke_tilt_direction = 0.0
+        self._poke_tilt_until = 0.0
 
     def start(self) -> None:
         if self._running:
@@ -271,8 +284,14 @@ class KaiAnimator:
                 setattr(self, attr, None)
         self._blink_phase = 0
         self._petting_direction = 0.0
+        self._drag_tilt_direction = 0.0
         self._petting_started_at = None
         self._celebration_until = 0.0
+        self._poke_blink_until = {"left": 0.0, "right": 0.0}
+        self._poke_tilt_direction = 0.0
+        self._poke_tilt_until = 0.0
+        self.state.left_blink_open = 1.0
+        self.state.right_blink_open = 1.0
         self.state.tilt = 0.0
         self.state.vertical_offset = 0.0
         had_utility_visuals = bool(self._utility_visuals)
@@ -332,6 +351,22 @@ class KaiAnimator:
     def release_behavior_expression(self, token: str) -> None:
         self._remove_utility_visual(token)
 
+    def blink_eyes(self, sides: tuple[str, ...], duration_ms: int = 115) -> None:
+        """Close only the struck eye(s), then smoothly reopen them."""
+        until = time.monotonic() + max(40, int(duration_ms)) / 1000.0
+        for side in sides:
+            if side in self._poke_blink_until:
+                self._poke_blink_until[side] = until
+        # Lean very slightly toward the side that was struck.
+        if sides == ("left",):
+            self._poke_tilt_direction = -1.0
+        elif sides == ("right",):
+            self._poke_tilt_direction = 1.0
+        else:
+            self._poke_tilt_direction = 0.0
+        self._poke_tilt_until = time.monotonic() + 0.32
+        self._ensure_frame_loop()
+
     def set_petting_motion(self, direction: float) -> None:
         self._petting_direction = max(-1.0, min(1.0, float(direction)))
         if self._petting_started_at is None:
@@ -341,6 +376,16 @@ class KaiAnimator:
     def clear_petting_motion(self) -> None:
         self._petting_direction = 0.0
         self._petting_started_at = None
+        self._ensure_frame_loop()
+
+    def set_drag_motion(self, direction: float) -> None:
+        """Lean the whole face in the direction the user is dragging Kai."""
+        self._drag_tilt_direction = max(-1.0, min(1.0, float(direction)))
+        self._ensure_frame_loop()
+
+    def clear_drag_motion(self) -> None:
+        """Release drag lean; the frame loop eases the face back to neutral."""
+        self._drag_tilt_direction = 0.0
         self._ensure_frame_loop()
 
     def celebrate(self, duration_ms: int = 1_500) -> None:
@@ -505,6 +550,8 @@ class KaiAnimator:
     def _has_visual_transition(self) -> bool:
         return (
             self.state.current_shape != self.state.target_shape
+            or abs(self.state.left_blink_open - 1.0) > 0.015
+            or abs(self.state.right_blink_open - 1.0) > 0.015
             or abs(self.state.mouth_open - self.state.mouth_target) > 0.005
         )
 
@@ -570,7 +617,7 @@ class KaiAnimator:
         active = False
         now = time.monotonic()
 
-        # 1. Blink cycle
+        # 1. Blink cycle (original timing).
         if self._blink_phase == 1:
             self.state.blink_open = max(0.08, self.state.blink_open - 0.24)
             active = True
@@ -584,7 +631,18 @@ class KaiAnimator:
                 self._blink_phase = 0
                 self._schedule_next_blink()
 
-        # 2. Eye shape interpolation
+        # 1b. Independent blink for the eye that received the poke.
+        for side, attr in (("left", "left_blink_open"), ("right", "right_blink_open")):
+            target = 0.08 if now < self._poke_blink_until[side] else 1.0
+            current = getattr(self.state, attr)
+            updated = _lerp(current, target, 0.42)
+            if abs(updated - target) > 0.015:
+                active = True
+            else:
+                updated = target
+            setattr(self.state, attr, updated)
+
+        # 2. Eye shape interpolation (original speed).
         next_shape = _lerp_shape(
             self.state.current_shape, self.state.target_shape, self._shape_lerp_speed
         )
@@ -595,7 +653,7 @@ class KaiAnimator:
                 next_shape[key] = self.state.target_shape[key]
         self.state.current_shape = next_shape
 
-        # 3. Conditional mouth interpolation
+        # 3. Conditional mouth interpolation (original speed).
         if abs(self.state.mouth_open - self.state.mouth_target) > 0.005:
             self.state.mouth_open = _lerp(
                 self.state.mouth_open, self.state.mouth_target, self.LERP_SPEED
@@ -604,12 +662,19 @@ class KaiAnimator:
         else:
             self.state.mouth_open = self.state.mouth_target
 
-        target_tilt = self._petting_direction * 0.075
-        self.state.tilt = _lerp(self.state.tilt, target_tilt, 0.18)
+        # Keep the previous tilt response for petting, with a brief gentle lean on a poke.
+        poke_tilt = (self._poke_tilt_direction * 0.12) if now < self._poke_tilt_until else 0.0
+        drag_tilt = self._drag_tilt_direction * 0.14
+        target_tilt = (self._petting_direction * 0.075) + drag_tilt + poke_tilt
+        target_tilt = max(-0.20, min(0.20, target_tilt))
+        tilt_speed = 0.48 if now < self._poke_tilt_until else 0.30
+        self.state.tilt = _lerp(self.state.tilt, target_tilt, tilt_speed)
         if abs(self.state.tilt - target_tilt) > 0.001:
             active = True
         elif target_tilt == 0.0:
             self.state.tilt = 0.0
+        if now < self._poke_tilt_until:
+            active = True
 
         if self._petting_started_at is not None:
             elapsed = now - self._petting_started_at
@@ -647,6 +712,9 @@ class KaiWidget(Gtk.DrawingArea):
         self.config = config or KaiConfig()
         self.state = KaiState()
         self._latest_neural_motor: str | None = None
+        self.affect_engine = KaiAffectEngine(clock=time.monotonic)
+        self._affect_timer_id: int | None = None
+        self._bible_absence_active = False
         self.behavior_coordinator = KaiBehaviorCoordinator(self._on_neural_motor)
         self.animator = KaiAnimator(
             self.state,
@@ -848,6 +916,7 @@ class KaiWidget(Gtk.DrawingArea):
             return GLib.SOURCE_REMOVE
         event = self._petting_tracker.tick()
         if event in {"confirmed", "repeated"}:
+            self.apply_affect_stimulus(0.10, 0.08)
             response = self._emit_personality_event(
                 "petting_confirmed",
                 event_id=f"petting-{time.time_ns()}",
@@ -869,9 +938,11 @@ class KaiWidget(Gtk.DrawingArea):
                     420, self._finish_petting_surprise
                 )
         elif event == "short":
+            self.apply_affect_stimulus(0.05, 0.03)
             self.animator.set_behavior_expression("petting", "happy", priority=30)
             self._emit_personality_event("petting_short")
         elif event == "prolonged":
+            self.apply_affect_stimulus(0.08, 0.02)
             self.animator.set_behavior_expression("petting", "happy", priority=30)
             self._emit_personality_event("petting_prolonged")
 
@@ -920,8 +991,29 @@ class KaiWidget(Gtk.DrawingArea):
         self.release_movement("petting_refusal")
         return GLib.SOURCE_REMOVE
 
+    def set_bible_absence_state(self, days_absent: int) -> None:
+        """Keep Bible-absence frustration in affect and protect its visual state."""
+        active = days_absent > 0
+        self.state.red_eyes = days_absent >= 10
+        self.queue_draw()
+        if active and not self._bible_absence_active:
+            self.affect_engine.set_target(-0.9, 0.9, urgent=True)
+        elif not active and self._bible_absence_active:
+            # An explicit return to Bible reading eases the accumulated affect.
+            self.affect_engine.set_target(0.35, -0.15)
+        self._bible_absence_active = active
+        if active:
+            self.animator.set_behavior_expression(
+                "bible-absence", "angry", priority=80
+            )
+        else:
+            self.animator.release_behavior_expression("bible-absence")
+        self._refresh_affect_visual()
+
     def on_bible_opened(self, *, celebration: bool = False) -> None:
         self.note_activity()
+        # One valid Bible-opening event contributes a positive affect impulse.
+        self.apply_affect_stimulus(0.20, -0.05)
         if self._refusal_release_id:
             GLib.source_remove(self._refusal_release_id)
             self._refusal_release_id = 0
@@ -1190,6 +1282,7 @@ class KaiWidget(Gtk.DrawingArea):
                 self._idle_seconds_at_pointer_entry,
             )
         self._cancel_petting()
+        self.animator.set_drag_motion(0.0)
         self.note_activity()
         self._apply_movement_position()
         self._ensure_movement_tick()
@@ -1200,6 +1293,7 @@ class KaiWidget(Gtk.DrawingArea):
         if not self._manual_drag_active:
             return
         pointer_delta = float(offset_x)
+        self.animator.set_drag_motion(max(-1.0, min(1.0, pointer_delta / 60.0)))
         self.note_activity()
         self.move_to_x(
             "manual_drag",
@@ -1214,6 +1308,7 @@ class KaiWidget(Gtk.DrawingArea):
             return
         self._on_manual_drag_update(_gesture, offset_x, _offset_y)
         self._manual_drag_active = False
+        self.animator.clear_drag_motion()
         self._suppress_click_for_drag()
         completed_event_id = self._manual_drag_event_id
         self._manual_drag_event_id = ""
@@ -1231,6 +1326,7 @@ class KaiWidget(Gtk.DrawingArea):
         if not self._manual_drag_active:
             return
         self._manual_drag_active = False
+        self.animator.clear_drag_motion()
         self._manual_drag_event_id = ""
         self._manual_drag_idle_seconds = 0.0
         self._suppress_click_for_drag()
@@ -1380,7 +1476,7 @@ class KaiWidget(Gtk.DrawingArea):
     # ------------------------------------------------------------------
 
     def _on_click_released(self, _gesture, _n_press, _x, _y) -> None:
-        """Abre o popover quando o utilizador clica sobre o Kai."""
+        """Treat a single click as a poke; only a double-click opens the popover."""
         if self._manual_drag_active or self._suppress_drag_click:
             return
         now = time.monotonic()
@@ -1392,13 +1488,26 @@ class KaiWidget(Gtk.DrawingArea):
         )
         self.note_activity()
         self.neural_stimuli.record_click()
+        center = self.get_width() / 2.0
+        middle_zone = max(5.0, self.get_width() * 0.12)
+        if _x < center - middle_zone:
+            struck_eyes = ("left",)
+        elif _x > center + middle_zone:
+            struck_eyes = ("right",)
+        else:
+            struck_eyes = ("left", "right")
+        self.animator.blink_eyes(struck_eyes)
+        # Repeated pokes accumulate irritation in the continuous affect model.
+        self.apply_affect_stimulus(-0.18, 0.18)
         self.neural_runtime.submit_stimuli(self.neural_stimuli.snapshot())
         if self._poke_timeout_id is not None:
             GLib.source_remove(self._poke_timeout_id)
         self._poke_timeout_id = GLib.timeout_add(
             max(1, round(POKE_PULSE_SECONDS * 1000)), self._clear_expired_poke
         )
-        if self.popover is not None:
+        # O clique simples continua a ser uma interacção com o Kai,
+        # mas o conversor só abre quando o GTK confirma duplo clique.
+        if self.popover is not None and _n_press >= 2:
             self.popover.open_idle()
 
     def _clear_expired_poke(self) -> bool:
@@ -1423,6 +1532,9 @@ class KaiWidget(Gtk.DrawingArea):
             GLib.source_remove(self._refusal_release_id)
             self._refusal_release_id = 0
         self.neural_runtime.pause()
+        if self._affect_timer_id is not None:
+            GLib.source_remove(self._affect_timer_id)
+            self._affect_timer_id = None
         self._clear_neural_stimuli()
         if self.movement.owner in {"drag", "manual_drag"}:
             self.movement.release(self.movement.owner)
@@ -1432,6 +1544,8 @@ class KaiWidget(Gtk.DrawingArea):
 
     def _on_map(self, _widget) -> None:
         self.animator.start()
+        if self._affect_timer_id is None:
+            self._affect_timer_id = GLib.timeout_add(100, self._on_affect_tick)
         self.neural_runtime.start()
         self._start_autonomous_movement_monitor()
         self._ensure_movement_tick()
@@ -1444,9 +1558,47 @@ class KaiWidget(Gtk.DrawingArea):
         self.neural_runtime.submit_stimuli({})
 
     def _on_neural_motor(self, motor: str | None) -> None:
-        """Store the raw motor and resolve its expression on the GTK thread."""
+        """Feed decoded neural motors into the continuous affect model."""
         self._latest_neural_motor = motor
-        self.expression_behavior.receive_motor(motor)
+        normalized = motor.strip().upper() if isinstance(motor, str) else None
+        if normalized == "STARTLE":
+            self.animator.set_behavior_expression(
+                "neural-startle", "surprised", priority=55, duration_ms=1_200
+            )
+            return
+        if normalized in {"CHEER", "ANGRY", "SAD", "SETTLE", "DROWSE", "WATCH", "WANDER"}:
+            self.affect_engine.receive_motor(normalized)
+            self._refresh_affect_visual()
+
+    def apply_affect_stimulus(
+        self, valence_delta: float, arousal_delta: float, *, urgent: bool = False
+    ) -> None:
+        """Apply a bounded non-neural stimulus without erasing the current mood."""
+        self.affect_engine.apply_stimulus(
+            valence_delta, arousal_delta, urgent=urgent
+        )
+        self._refresh_affect_visual()
+
+    def _refresh_affect_visual(self) -> None:
+        """Translate affect classification into Kai's existing two-square face."""
+        visual = {
+            "happy": "happy",
+            "content": "calm",
+            "curious": "attentive",
+            "calm": "calm",
+            "angry": "angry",
+            "melancholic": "melancholic",
+            "sleepy": "sleepy",
+        }.get(self.affect_engine.expression, "calm")
+        self.animator.show_neural_expression(visual)
+
+    def _on_affect_tick(self) -> bool:
+        if self._shutdown:
+            self._affect_timer_id = None
+            return GLib.SOURCE_REMOVE
+        self.affect_engine.advance()
+        self._refresh_affect_visual()
+        return GLib.SOURCE_CONTINUE
 
     def _on_utility_override(self, name: str, active: bool) -> None:
         """Invalidate visual deduplication before utility priority changes."""
@@ -1476,6 +1628,9 @@ class KaiWidget(Gtk.DrawingArea):
     def shutdown(self) -> None:
         """Stop GTK timers and request clean termination of the neural worker."""
         self._shutdown = True
+        if self._affect_timer_id is not None:
+            GLib.source_remove(self._affect_timer_id)
+            self._affect_timer_id = None
         self.animator.stop()
         self._cancel_petting()
         for name in ("_autonomous_movement_source_id", "_autonomous_pause_source_id"):

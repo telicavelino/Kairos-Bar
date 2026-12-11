@@ -9,7 +9,7 @@ from unittest.mock import patch
 import gi
 
 gi.require_version("Gtk", "4.0")
-from gi.repository import GObject, Gtk
+from gi.repository import GObject, Gtk, GLib
 
 from kairos_bar.core.settings import Settings
 from kairos_bar.core.kairos_flow import check_context_suggestion, get_profiles
@@ -34,6 +34,11 @@ class PhaseFourTests(unittest.TestCase):
         self.assertEqual(_safe_calculate("(12 + 4) / 2"), 8)
         for expression in ('__import__("os")', "2 ** 100000000"):
             with self.assertRaises((ValueError, SyntaxError)):
+                _safe_calculate(expression)
+
+    def test_calculator_rejects_nested_exponent_resource_exhaustion(self):
+        for expression in ("9**9**9", "2**5000", "(2**100)**100"):
+            with self.assertRaises(ValueError):
                 _safe_calculate(expression)
 
     def test_productivity_data_persists(self):
@@ -129,6 +134,9 @@ class PhaseFourTests(unittest.TestCase):
                 settings.set("flow_context_suggestions", True)
                 check_context_suggestion(settings, app)
                 check_context_suggestion(settings, app)
+                loop = GLib.MainLoop()
+                GLib.timeout_add(100, lambda: (loop.quit(), GLib.SOURCE_REMOVE)[1])
+                loop.run()
             self.assertEqual(len(app.sent), 1)
 
 

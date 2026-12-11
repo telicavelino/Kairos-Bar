@@ -41,6 +41,19 @@ class KaiPersonalityTests(unittest.TestCase):
     def tearDown(self):
         self.temp.cleanup()
 
+    def test_bible_absence_days_are_persistent_and_use_local_calendar_dates(self):
+        self.assertEqual(self.personality.bible_absence_days(), 0)
+        self.memory.update(
+            bible_last_read_date=(self.now.date() - timedelta(days=1)).isoformat()
+        )
+        self.assertEqual(self.personality.bible_absence_days(), 1)
+        self.memory.update(
+            bible_last_read_date=(self.now.date() - timedelta(days=4)).isoformat()
+        )
+        self.assertEqual(self.personality.bible_absence_days(), 4)
+        self.personality.on_bible_read()
+        self.assertEqual(self.personality.bible_absence_days(), 0)
+
     def test_first_install_without_bible_history_does_not_assume_absence(self):
         self.assertIsNone(self.personality.check_daily_absence())
         self.assertEqual(self.memory.snapshot()["bible_open_count"], 0)
@@ -93,12 +106,30 @@ class KaiPersonalityTests(unittest.TestCase):
         for _ in range(9):
             self.assertEqual(self.personality.on_bible_opened(), ())
         self.assertEqual(self.memory.snapshot()["bible_open_count"], 10)
+        self.assertEqual(self.memory.snapshot()["satisfaction_points"], 10)
         self.assertEqual(self.memory.snapshot()["bible_last_read_date"], "")
+
+    def test_each_completed_bible_reading_interval_adds_one_satisfaction_point(self):
+        self.personality.on_bible_opened()
+        self.assertEqual(self.memory.snapshot()["satisfaction_points"], 1)
+
+        self.personality.on_bible_read()
+        self.assertEqual(self.memory.snapshot()["satisfaction_points"], 2)
+        self.now += timedelta(minutes=3)
+        self.personality.on_bible_read()
+        self.assertEqual(self.memory.snapshot()["satisfaction_points"], 3)
+        self.assertEqual(self.memory.snapshot()["bible_read_count"], 2)
+
+    def test_bible_reading_intervals_do_not_award_points_when_holy_touch_is_disabled(self):
+        self.settings.values["holy_touch_enabled"] = False
+        self.personality.on_bible_read()
+        self.assertEqual(self.memory.snapshot()["satisfaction_points"], 0)
 
     def test_many_bible_module_openings_never_emit_reading_speech(self):
         for _ in range(50):
             self.assertEqual(self.personality.on_bible_opened(), ())
         self.assertEqual(self.memory.snapshot()["bible_open_count"], 50)
+        self.assertEqual(self.memory.snapshot()["satisfaction_points"], 50)
         self.assertEqual(self.memory.snapshot()["bible_read_count"], 0)
 
     def test_opening_streak_no_longer_claims_a_reading_streak(self):

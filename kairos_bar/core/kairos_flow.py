@@ -5,6 +5,8 @@ from __future__ import annotations
 import re
 import shutil
 import subprocess
+import threading
+from concurrent.futures import ThreadPoolExecutor
 
 import gi
 
@@ -57,32 +59,37 @@ def active_x11_profile() -> str | None:
         if not match or match.group(0) == "0x0":
             return None
         properties = subprocess.run(
-            ["xprop", "-id", match.group(0), "WM_CLASS", "_NET_WM_NAME"],
+            ["xprop", "-id", match.group(0), "WM_CLASS"],
             check=True, capture_output=True, text=True, timeout=1,
         ).stdout.casefold()
     except (OSError, subprocess.SubprocessError):
         return None
+    classes = re.findall(r'"([^"\n]+)"', properties.casefold())
+    identifiers = {token for value in classes for token in re.split(r"[^a-z0-9]+", value) if token}
     for profile, terms in CONTEXT_MATCHES.items():
-        if any(term in properties for term in terms):
+        if any(term.casefold() in identifiers for term in terms):
             return profile
     return None
 
 
-def check_context_suggestion(settings, application):
-    """Suggest a matching profile only after explicit user opt-in."""
+_CONTEXT_POOL = ThreadPoolExecutor(max_workers=1, thread_name_prefix="kairos-flow-context")
+_CONTEXT_LOCK = threading.Lock()
+_CONTEXT_PENDING = False
+
+
+def _apply_context_suggestion(settings, application, suggested):
     if not settings.get("flow_context_suggestions", False):
-        return GLib.SOURCE_CONTINUE
-    suggested = active_x11_profile()
+        return
     if not suggested:
         if settings.get("flow_last_suggested", ""):
             settings.set("flow_last_suggested", "")
-        return GLib.SOURCE_CONTINUE
+        return
     if suggested == settings.get("active_flow_profile", ""):
-        return GLib.SOURCE_CONTINUE
+        return
     if suggested == settings.get("flow_last_suggested", ""):
-        return GLib.SOURCE_CONTINUE
+        return
     if not any(profile["name"] == suggested for profile in get_profiles(settings)):
-        return GLib.SOURCE_CONTINUE
+        return
     notification = Gio.Notification.new("Sugestão do Kairos Flow")
     notification.set_body(f"A aplicação ativa combina com {suggested}.")
     notification.add_button_with_target(
@@ -92,4 +99,33 @@ def check_context_suggestion(settings, application):
     )
     application.send_notification("kairos-flow-context", notification)
     settings.set("flow_last_suggested", suggested)
+
+
+def check_context_suggestion(settings, application):
+    """Check foreground app context asynchronously, without blocking GTK."""
+    global _CONTEXT_PENDING
+    if not settings.get("flow_context_suggestions", False):
+        return GLib.SOURCE_CONTINUE
+    with _CONTEXT_LOCK:
+        if _CONTEXT_PENDING:
+            return GLib.SOURCE_CONTINUE
+        _CONTEXT_PENDING = True
+    future = _CONTEXT_POOL.submit(active_x11_profile)
+
+    def completed(result):
+        try:
+            suggested = result.result()
+        except Exception:
+            suggested = None
+
+        def apply_result():
+            global _CONTEXT_PENDING
+            with _CONTEXT_LOCK:
+                _CONTEXT_PENDING = False
+            _apply_context_suggestion(settings, application, suggested)
+            return GLib.SOURCE_REMOVE
+
+        GLib.idle_add(apply_result)
+
+    future.add_done_callback(completed)
     return GLib.SOURCE_CONTINUE

@@ -119,6 +119,7 @@ def _empty_memory() -> dict:
         "bible_read_count": 0,
         "bible_read_prompt_date": "",
         "bible_open_count": 0,
+        "satisfaction_points": 0,
         "bible_streak": 0,
         "bible_streak_last_date": "",
         "celebrated_milestones": [],
@@ -171,6 +172,7 @@ class KaiPersonalityMemory:
             defaults["version"] = PERSONALITY_VERSION
             for key in (
                 "bible_open_count",
+                "satisfaction_points",
                 "bible_streak",
                 "bible_read_count",
                 "absence_weekly_count",
@@ -445,6 +447,17 @@ class KaiPersonality:
             cooldown_seconds=cooldown_seconds,
         )
 
+    def bible_absence_days(self) -> int:
+        """Return local calendar days since explicit Bible reading, or zero if inactive/unknown."""
+        if not self._holy_book_active():
+            return 0
+        last_text = str(self.memory.snapshot().get("bible_last_read_date", ""))
+        try:
+            last_date = date.fromisoformat(last_text)
+        except ValueError:
+            return 0
+        return max(0, (self._today() - last_date).days)
+
     def check_daily_absence(self) -> KaiMessage | None:
         """Emit at most one contextual local-date prompt, only after opt-in."""
         if not self._holy_book_active():
@@ -522,9 +535,11 @@ class KaiPersonality:
         today = self._today()
         today_key = today.isoformat()
         open_count = int(data.get("bible_open_count", 0)) + 1
+        satisfaction_points = max(0, int(data.get("satisfaction_points", 0))) + 1
         self.memory.update(
             bible_last_opened_date=today_key,
             bible_open_count=open_count,
+            satisfaction_points=satisfaction_points,
         )
         return ()
 
@@ -540,7 +555,9 @@ class KaiPersonality:
         except ValueError:
             previous = None
         count = max(0, int(data.get("bible_read_count", 0))) + 1
+        satisfaction_points = max(0, int(data.get("satisfaction_points", 0))) + 1
         self.memory.update(
+            satisfaction_points=satisfaction_points,
             bible_last_read_date=today_key,
             bible_last_read_at=self._epoch_now(),
             bible_read_count=count,

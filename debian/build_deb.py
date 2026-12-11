@@ -22,7 +22,8 @@ def copy_tree(source: Path, destination: Path) -> None:
         source,
         destination,
         ignore=shutil.ignore_patterns(
-            "__pycache__", "*.pyc", "*.pyo", ".pytest_cache", "tests_fase3"
+            "__pycache__", "*.pyc", "*.pyo", ".pytest_cache", "tests_fase3",
+            "*.bak", "*.bak-*", "*.bak.*", "*.tmp", ".DS_Store"
         ),
     )
 

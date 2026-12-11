@@ -41,7 +41,7 @@ Descarregue o DEB correspondente à base da distribuição: o ficheiro com
 Debian/Parrot. Instale-o com o gestor de pacotes do sistema. Por exemplo:
 
 ```bash
-sudo apt install ./kairos-bar_1.7.0~beta1-1_all-noble.deb
+sudo apt install ./kairos-bar_1.7.0~beta2-1_all-noble.deb
 ```
 
 APT instala as dependências declaradas no pacote a partir dos repositórios da

@@ -8,6 +8,9 @@ import math
 import os
 import time
 import urllib.request
+import urllib.parse
+import socket
+import ipaddress
 from collections import OrderedDict
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
@@ -157,9 +160,20 @@ def make_module_popover(
     key_ctrl.set_propagation_phase(Gtk.PropagationPhase.CAPTURE)
     popover.add_controller(key_ctrl)
 
+    bible_reading_timer = {"id": 0}
+
+    def _complete_bible_reading() -> bool:
+        # Award one reading interval every three uninterrupted minutes.
+        if callable(on_bible_read):
+            on_bible_read()
+        return GLib.SOURCE_CONTINUE
+
     def on_closed(popup) -> None:
         if module == "clipboard":
             return
+        if bible_reading_timer["id"]:
+            GLib.source_remove(bible_reading_timer["id"])
+            bible_reading_timer["id"] = 0
         if cleanup:
             cleanup()
         if getattr(button, "_kairos_module_popover", None) is popup:
@@ -169,6 +183,12 @@ def make_module_popover(
     popover.connect("closed", on_closed)
     button.add_css_class("popover-open")
     popover.popup()
+    if module == "bible":
+        # A Bible session only counts as reading after three uninterrupted
+        # minutes with the Bible popover open.
+        bible_reading_timer["id"] = GLib.timeout_add_seconds(
+            180, _complete_bible_reading
+        )
     return popover
 
 
@@ -195,6 +215,27 @@ def _placeholder(title: str) -> Gtk.Widget:
 _ARTWORK_TEXTURES: OrderedDict[str, Gdk.Texture] = OrderedDict()
 _ARTWORK_WAITERS: dict[str, list[tuple[Gtk.Image | Gtk.Picture, str]]] = {}
 _ARTWORK_CACHE_LIMIT = 48
+class _ArtworkRedirectGuard(urllib.request.HTTPRedirectHandler):
+    """Refuse redirects to loopback, private, or link-local destinations."""
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        parsed = urllib.parse.urlparse(newurl)
+        host = (parsed.hostname or "").casefold()
+        if parsed.scheme not in ("http", "https") or host in {"localhost", "localhost.localdomain"}:
+            return None
+        try:
+            addresses = {ipaddress.ip_address(host)} if host else set()
+            if not addresses:
+                addresses = {
+                    ipaddress.ip_address(item[4][0])
+                    for item in socket.getaddrinfo(host, parsed.port or (443 if parsed.scheme == "https" else 80), type=socket.SOCK_STREAM)
+                }
+            if not addresses or any(not address.is_global for address in addresses):
+                return None
+        except (OSError, ValueError):
+            return None
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
 _ARTWORK_MAX_PIXELS = 128
 _ARTWORK_DISK_CACHE_LIMIT = 120
 _FALLBACK_PAINTABLES: dict[str, object] = {}
@@ -243,11 +284,31 @@ def _decode_scaled_pixbuf(data: bytes, max_size: int) -> GdkPixbuf.Pixbuf | None
 def _fetch_artwork_worker(art_url: str) -> GdkPixbuf.Pixbuf | None:
     """Read (from disk cache, file://, or HTTP) and decode+scale off main thread."""
     data: bytes | None = None
-    is_remote = art_url.startswith(("http://", "https://"))
+    parsed = urllib.parse.urlparse(art_url)
+    if parsed.scheme not in ("https", "http", "file", ""):
+        return None
+    is_remote = parsed.scheme in ("http", "https")
+    if is_remote:
+        host = (parsed.hostname or "").casefold()
+        if not host or host in {"localhost", "localhost.localdomain"}:
+            return None
+        try:
+            addresses = {ipaddress.ip_address(host)} if host else set()
+            if not addresses:
+                addresses = {
+                    ipaddress.ip_address(item[4][0])
+                    for item in socket.getaddrinfo(host, parsed.port or (443 if parsed.scheme == "https" else 80), type=socket.SOCK_STREAM)
+                }
+            if not addresses or any(not address.is_global for address in addresses):
+                return None
+        except (OSError, ValueError):
+            return None
     cache_file = _disk_cache_path(art_url) if is_remote else None
 
     if cache_file is not None and cache_file.is_file():
         try:
+            if cache_file.stat().st_size > 16 * 1024 * 1024:
+                return None
             data = cache_file.read_bytes()
         except OSError:
             data = None
@@ -257,11 +318,16 @@ def _fetch_artwork_worker(art_url: str) -> GdkPixbuf.Pixbuf | None:
             try:
                 local_path = Gio.File.new_for_uri(art_url).get_path()
                 if local_path:
-                    data = Path(local_path).read_bytes()
+                    local_file = Path(local_path)
+                    if local_file.stat().st_size > 16 * 1024 * 1024:
+                        return None
+                    data = local_file.read_bytes()
             except OSError:
                 data = None
         elif os.path.isfile(art_url):
             try:
+                if Path(art_url).stat().st_size > 16 * 1024 * 1024:
+                    return None
                 data = Path(art_url).read_bytes()
             except OSError:
                 data = None
@@ -270,8 +336,11 @@ def _fetch_artwork_worker(art_url: str) -> GdkPixbuf.Pixbuf | None:
                 req = urllib.request.Request(
                     art_url, headers={"User-Agent": "KairosBar/1.0"}
                 )
-                with urllib.request.urlopen(req, timeout=6) as resp:
-                    data = resp.read(16 * 1024 * 1024)
+                opener = urllib.request.build_opener(_ArtworkRedirectGuard())
+                with opener.open(req, timeout=6) as resp:
+                    data = resp.read(16 * 1024 * 1024 + 1)
+                if len(data) > 16 * 1024 * 1024:
+                    return None
                 if data and cache_file is not None:
                     try:
                         cache_file.parent.mkdir(parents=True, exist_ok=True)
@@ -285,7 +354,7 @@ def _fetch_artwork_worker(art_url: str) -> GdkPixbuf.Pixbuf | None:
             try:
                 gfile = Gio.File.new_for_uri(art_url)
                 ok, contents, _etag = gfile.load_contents(None)
-                if ok:
+                if ok and len(contents) <= 16 * 1024 * 1024:
                     data = contents
             except GLib.Error:
                 data = None
@@ -692,6 +761,7 @@ def _build_clipboard(manager) -> tuple[Gtk.Widget, Callable[[], None]]:
     )
     panel_width = 300 + round((panel_width - 300) / 20) * 20
     outer.set_size_request(panel_width, -1)
+    outer.set_hexpand(False)
 
     # ── Top bar: search + pause toggle ──────────────────────────────────────
     topbar = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
@@ -888,8 +958,19 @@ def _build_clipboard(manager) -> tuple[Gtk.Widget, Callable[[], None]]:
         text_label = Gtk.Label(label=item_text)
         text_label.set_xalign(0)
         text_label.set_wrap(True)
+        # Pango's default WORD mode refuses to split a long unbroken token
+        # (URLs and file names), allowing its natural width to reach thousands
+        # of pixels. WORD_CHAR also breaks inside such tokens, bounding the
+        # row's natural width before GTK measures the popover.
+        text_label.set_wrap_mode(Pango.WrapMode.WORD_CHAR)
         text_label.set_lines(2)
-        text_label.set_max_width_chars(36)
+        # Reserve room for the widest row: 48px thumbnail, three 26px action
+        # buttons, gaps and horizontal row padding. Pango's average character
+        # width is ~9px at the Clipboard's 12px text size.
+        inner_width = max(276, panel_width - 24)
+        available_text_chars = max(12, min(36, (inner_width - 156) // 9))
+        text_label.set_width_chars(1)
+        text_label.set_max_width_chars(available_text_chars)
         text_label.set_ellipsize(Pango.EllipsizeMode.END)
         text_label.add_css_class("clipboard-entry-text")
         text_col.append(text_label)

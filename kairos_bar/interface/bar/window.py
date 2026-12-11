@@ -506,6 +506,8 @@ class KairosBarWindow(Gtk.ApplicationWindow):
         if getattr(self, "_active_notes_controller", None) is not None:
             self._active_notes_controller.flush_save()
             self._active_notes_controller = None
+        if hasattr(self, "_kai_popover") and self._kai_popover is not None:
+            self._kai_popover.shutdown()
         if hasattr(self, "_kai_dialog"):
             self._kai_dialog.shutdown()
         if hasattr(self, "kai"):

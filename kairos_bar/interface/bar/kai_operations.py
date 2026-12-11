@@ -101,6 +101,9 @@ class KaiOperationManager:
         self._lock = threading.Lock()
         self._cancel_event = threading.Event()
         self._current_thread: threading.Thread | None = None
+        self._cancel_requested = False
+        self._closed = False
+        self._running = False
 
     # ------------------------------------------------------------------
     # API pública
@@ -113,18 +116,38 @@ class KaiOperationManager:
         (cada operação é processada sequencialmente para não saturar o CPU).
         """
         with self._lock:
+            if self._closed or (self._cancel_requested and self._running):
+                operation.status = KaiOperationStatus.CANCELLED
+                return
+            if not self._running:
+                self._cancel_requested = False
+                self._cancel_event.clear()
             self._operations.append(operation)
-
-        # Iniciar em background se não houver thread activa
-        if self._current_thread is None or not self._current_thread.is_alive():
-            self._start_next()
+        self._start_next()
 
     def cancel_current(self) -> None:
-        """Sinaliza o cancelamento da operação em curso e aguarda (até 2 s)."""
-        self._cancel_event.set()
-        if self._current_thread is not None:
-            self._current_thread.join(timeout=2.0)
-        self._cancel_event.clear()
+        """Cancel the active conversion and discard the rest of this batch."""
+        with self._lock:
+            self._cancel_requested = True
+            self._cancel_event.set()
+            for operation in self._operations:
+                if operation.status == KaiOperationStatus.PENDING:
+                    operation.status = KaiOperationStatus.CANCELLED
+        # Do not block the GTK main thread; the worker observes the event and
+        # terminates its child process within the polling interval.
+
+    def shutdown(self) -> None:
+        """Prevent future work and request cancellation of active work."""
+        with self._lock:
+            self._closed = True
+            self._cancel_requested = True
+            self._cancel_event.set()
+            for operation in self._operations:
+                if operation.status == KaiOperationStatus.PENDING:
+                    operation.status = KaiOperationStatus.CANCELLED
+        thread = self._current_thread
+        if thread is not None and thread is not threading.current_thread():
+            thread.join(timeout=3.0)
 
     def clear_completed(self) -> None:
         """Remove da lista as operações em estado terminal."""
@@ -153,6 +176,8 @@ class KaiOperationManager:
     def _start_next(self) -> None:
         """Localiza a próxima operação PENDING e lança-a numa thread."""
         with self._lock:
+            if self._closed or self._cancel_requested or self._cancel_event.is_set() or self._running:
+                return
             pending = next(
                 (op for op in self._operations if op.status == KaiOperationStatus.PENDING),
                 None,
@@ -160,8 +185,8 @@ class KaiOperationManager:
             if pending is None:
                 return
             pending.status = KaiOperationStatus.RUNNING
+            self._running = True
 
-        self._cancel_event.clear()
         thread = threading.Thread(
             target=self._run_operation,
             args=(pending,),
@@ -198,16 +223,23 @@ class KaiOperationManager:
             if file_type == KaiFileType.IMAGE:
                 result = ImageConverter.convert(op.file_info.path, op.out_format, op.out_dir)
             elif file_type == KaiFileType.DOCUMENT:
-                result = DocumentConverter.convert(op.file_info.path, op.out_format, op.out_dir)
+                result = DocumentConverter.convert(
+                    op.file_info.path, op.out_format, op.out_dir,
+                    cancel_event=self._cancel_event,
+                )
             elif file_type == KaiFileType.VIDEO:
                 result = VideoConverter.convert(
-                    op.file_info.path, op.out_format, op.out_dir, _progress
+                    op.file_info.path, op.out_format, op.out_dir, _progress,
+                    cancel_event=self._cancel_event,
                 )
             else:
                 self._mark_failed(op, "Tipo de ficheiro não suportado pelo conversor.")
                 return
 
             if self._cancel_event.is_set():
+                if result.output_path:
+                    from kairos_bar.interface.bar.kai_converters import _discard_output
+                    _discard_output(result.output_path)
                 self._mark_cancelled(op)
                 return
 
@@ -217,9 +249,15 @@ class KaiOperationManager:
                 self._mark_failed(op, result.error_message or "Erro desconhecido.")
 
         except Exception as exc:  # noqa: BLE001
-            self._mark_failed(op, f"Erro inesperado: {exc}")
+            if self._cancel_event.is_set():
+                self._mark_cancelled(op)
+            else:
+                self._mark_failed(op, f"Erro inesperado: {exc}")
         finally:
-            # Tentar iniciar a próxima operação pendente
+            with self._lock:
+                self._running = False
+            # Only dequeue after normal completion; cancellation/shutdown
+            # deliberately leaves the remainder of the batch cancelled.
             GLib.idle_add(self._start_next)
 
     def _mark_done(self, op: KaiOperation, result: ConversionResult) -> None:
