@@ -1,3 +1,11 @@
+kairos-bar (1.7.0~beta3-1) noble; urgency=medium
+
+  * Fix MPRIS album artwork loading for public DNS hostnames.
+  * Preserve rejection of private and local network artwork destinations.
+  * Add regression tests for public and private artwork hosts.
+
+ -- Avelino Cuenhe Télica <eulinoficial@gmail.com>  Sat, 12 Dec 2026 01:06:00 +0100
+
 kairos-bar (1.7.0~beta2-1) noble; urgency=medium
 
   * Second public Linux beta: Kai emotion and Bible-reading improvements.

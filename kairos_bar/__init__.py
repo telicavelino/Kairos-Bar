@@ -43,4 +43,4 @@ if _layer_shell_library:
     except OSError:
         pass
 
-__version__ = "1.7.0b2"
+__version__ = "1.7.0b3"

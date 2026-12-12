@@ -215,23 +215,35 @@ def _placeholder(title: str) -> Gtk.Widget:
 _ARTWORK_TEXTURES: OrderedDict[str, Gdk.Texture] = OrderedDict()
 _ARTWORK_WAITERS: dict[str, list[tuple[Gtk.Image | Gtk.Picture, str]]] = {}
 _ARTWORK_CACHE_LIMIT = 48
+
+
+def _is_public_artwork_host(host: str, port: int) -> bool:
+    """Resolve a media-art host and reject private, local, or non-global IPs."""
+    host = (host or "").strip().strip("[]").casefold()
+    if not host or host in {"localhost", "localhost.localdomain"}:
+        return False
+    try:
+        try:
+            addresses = {ipaddress.ip_address(host)}
+        except ValueError:
+            addresses = {
+                ipaddress.ip_address(item[4][0])
+                for item in socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
+            }
+    except (OSError, ValueError):
+        return False
+    return bool(addresses) and all(address.is_global for address in addresses)
+
+
 class _ArtworkRedirectGuard(urllib.request.HTTPRedirectHandler):
     """Refuse redirects to loopback, private, or link-local destinations."""
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         parsed = urllib.parse.urlparse(newurl)
-        host = (parsed.hostname or "").casefold()
-        if parsed.scheme not in ("http", "https") or host in {"localhost", "localhost.localdomain"}:
+        if parsed.scheme not in ("http", "https"):
             return None
-        try:
-            addresses = {ipaddress.ip_address(host)} if host else set()
-            if not addresses:
-                addresses = {
-                    ipaddress.ip_address(item[4][0])
-                    for item in socket.getaddrinfo(host, parsed.port or (443 if parsed.scheme == "https" else 80), type=socket.SOCK_STREAM)
-                }
-            if not addresses or any(not address.is_global for address in addresses):
-                return None
-        except (OSError, ValueError):
+        if not _is_public_artwork_host(
+            parsed.hostname or "", parsed.port or (443 if parsed.scheme == "https" else 80)
+        ):
             return None
         return super().redirect_request(req, fp, code, msg, headers, newurl)
 
@@ -288,21 +300,10 @@ def _fetch_artwork_worker(art_url: str) -> GdkPixbuf.Pixbuf | None:
     if parsed.scheme not in ("https", "http", "file", ""):
         return None
     is_remote = parsed.scheme in ("http", "https")
-    if is_remote:
-        host = (parsed.hostname or "").casefold()
-        if not host or host in {"localhost", "localhost.localdomain"}:
-            return None
-        try:
-            addresses = {ipaddress.ip_address(host)} if host else set()
-            if not addresses:
-                addresses = {
-                    ipaddress.ip_address(item[4][0])
-                    for item in socket.getaddrinfo(host, parsed.port or (443 if parsed.scheme == "https" else 80), type=socket.SOCK_STREAM)
-                }
-            if not addresses or any(not address.is_global for address in addresses):
-                return None
-        except (OSError, ValueError):
-            return None
+    if is_remote and not _is_public_artwork_host(
+        parsed.hostname or "", parsed.port or (443 if parsed.scheme == "https" else 80)
+    ):
+        return None
     cache_file = _disk_cache_path(art_url) if is_remote else None
 
     if cache_file is not None and cache_file.is_file():

@@ -17,6 +17,7 @@ from kairos_bar.core.kairos_flow import active_x11_profile
 from kairos_bar.interface.phase3 import _fetch_artwork_worker, _ArtworkRedirectGuard
 from unittest.mock import MagicMock
 import subprocess
+from urllib.request import Request
 
 
 class SettingsHardeningTests(unittest.TestCase):
@@ -159,6 +160,28 @@ class ContextAndArtworkHardeningTests(unittest.TestCase):
         self.assertIsNone(guard.redirect_request(
             MagicMock(), MagicMock(), 302, "Found", {}, "http://127.0.0.1/admin"
         ))
+
+    def test_artwork_worker_accepts_public_dns_hostnames(self):
+        with tempfile.TemporaryDirectory() as root:
+            cached = Path(root) / "cached-artwork"
+            cached.write_bytes(b"cached-image")
+            decoded = object()
+            with patch("kairos_bar.interface.phase3.socket.getaddrinfo", return_value=[
+                (None, None, None, None, ("184.31.3.35", 443))
+            ]), patch("kairos_bar.interface.phase3._disk_cache_path", return_value=cached), \
+                 patch("kairos_bar.interface.phase3._decode_scaled_pixbuf", return_value=decoded):
+                self.assertIs(_fetch_artwork_worker("https://i.scdn.co/art.jpg"), decoded)
+
+    def test_artwork_redirect_guard_allows_public_dns_hostnames(self):
+        guard = _ArtworkRedirectGuard()
+        with patch("kairos_bar.interface.phase3.socket.getaddrinfo", return_value=[
+            (None, None, None, None, ("184.31.3.35", 443))
+        ]):
+            redirected = guard.redirect_request(
+                Request("https://origin.example/start"), MagicMock(), 302,
+                "Found", {}, "https://cdn.example/art.jpg"
+            )
+        self.assertIsNotNone(redirected)
 
 
 class PackagingHardeningTests(unittest.TestCase):
