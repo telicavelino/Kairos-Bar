@@ -1,0 +1,67 @@
+name: Build and publish KBS Windows Alpha
+
+on:
+  push:
+    branches:
+      - windows-kbs-alpha-0.1.7a1
+    paths:
+      - '.github/workflows/build-kbs-windows.yml'
+      - 'tools/windows/**'
+      - 'kairos_bar/**'
+      - 'assets/**'
+      - 'models/**'
+      - 'pyproject.toml'
+      - 'docs/release-notes-windows-0.1.7a1.md'
+      - 'LICENSE'
+      - 'THIRD_PARTY_NOTICES.md'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-publish:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - name: Check out KBS Windows source
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Build Windows KBS application
+        shell: pwsh
+        run: .\tools\windows\build_alpha.ps1
+
+      - name: Package KBS Windows Alpha
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $AppDirectory = Join-Path $env:GITHUB_WORKSPACE 'dist\windows-alpha\Kairos Bar Synapse 0.1.7a1 ALPHA'
+          if (-not (Test-Path (Join-Path $AppDirectory 'Kairos Bar Synapse 0.1.7a1 ALPHA.exe'))) {
+            throw 'The KBS Windows executable was not produced.'
+          }
+          if (-not (Test-Path (Join-Path $AppDirectory '_internal\models\qwen3-0.6b\Qwen3-0.6B-Q4_K_M.gguf'))) {
+            throw 'The bundled Qwen3 model is missing.'
+          }
+          if (-not (Test-Path (Join-Path $AppDirectory '_internal\llama-server.exe'))) {
+            throw 'The bundled llama-server.exe is missing.'
+          }
+          $ZipPath = Join-Path $env:RUNNER_TEMP 'Kairos-Bar-KBS-Windows-0.1.7a1-ALPHA.zip'
+          if (Test-Path $ZipPath) { Remove-Item -Force $ZipPath }
+          Compress-Archive -Path $AppDirectory -DestinationPath $ZipPath -CompressionLevel Fastest
+          $Hash = (Get-FileHash -Path $ZipPath -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$Hash  $(Split-Path $ZipPath -Leaf)" | Set-Content -Path "$ZipPath.sha256" -Encoding ascii
+          Write-Host "KBS package size: $((Get-Item $ZipPath).Length) bytes"
+          Write-Host "SHA256: $Hash"
+
+      - name: Publish KBS ZIP and checksum to the existing release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          gh release upload v0.1.7a1 "$env:RUNNER_TEMP\Kairos-Bar-KBS-Windows-0.1.7a1-ALPHA.zip" "$env:RUNNER_TEMP\Kairos-Bar-KBS-Windows-0.1.7a1-ALPHA.zip.sha256" --repo $env:GITHUB_REPOSITORY --clobber
