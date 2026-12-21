@@ -55,7 +55,7 @@ The browser extension and native host both need to be installed. The active tab 
 
 ## Privacy and permissions
 
-See [`BROWSER_EXTENSION_PRIVACY.md`](BROWSER_EXTENSION_PRIVACY.md) for the privacy policy and data-handling details. Review the permissions shown by your browser before installation.
+See [`BROWSER_EXTENSION_PRIVACY.md`](../BROWSER_EXTENSION_PRIVACY.md) for the privacy policy and data-handling details. Review the permissions shown by your browser before installation.
 
 ## Development and tests
 
