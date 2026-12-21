@@ -1,8 +1,6 @@
 """Unit tests for the Windows-capable local Synapse runtime."""
 from __future__ import annotations
-import importlib
 import json
-import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -16,11 +14,9 @@ class SynapseRuntimeTests(unittest.TestCase):
             internal = Path(directory)
             bundled_server = internal / "llama-server.exe"
             bundled_server.touch()
-            with patch.object(sys, "_MEIPASS", str(internal), create=True):
-                with patch.object(sys, "frozen", True, create=True):
-                    module = importlib.reload(runtime_module)
-                    self.assertEqual(module.LLAMA_SERVER, bundled_server)
-            importlib.reload(runtime_module)
+            with patch.object(runtime_module, "PROJECT_ROOT", internal):
+                with patch.object(runtime_module, "APP_EXEC_DIR", internal.parent):
+                    self.assertEqual(runtime_module._find_llama_server(), bundled_server)
 
     def test_chat_posts_openai_compatible_messages_and_returns_content(self):
         with tempfile.TemporaryDirectory() as directory:
