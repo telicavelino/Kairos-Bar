@@ -19,4 +19,4 @@ Descarregue `Kairos-Bar-KBS-Windows-0.1.7a1-ALPHA.zip`, extraia a pasta completa
 
 ## Validação
 
-O executável GUI de 64 bits foi gerado com Python 3.12.10 e PyInstaller 6.22.3 no ambiente Windows sob Wine. O runtime foi testado com o modelo Qwen3-0.6B: o llama-server iniciou, o endpoint /health devolveu ok e um teste de chat completion devolveu OK. O ZIP passou no teste de integridade e tem checksum SHA-256 publicado. A validação gráfica/funcional em Windows 11 nativo continua pendente, incluindo DPI/múltiplos monitores, Acrylic, arranque automático e WebEngine. Esta versão é Alpha e pode conter falhas.
+O executável GUI de 64 bits foi construído num runner Windows nativo do GitHub Actions com Python 3.12 e PyInstaller. O runtime local foi testado separadamente sob Wine com o modelo Qwen3-0.6B: o llama-server iniciou, o endpoint /health devolveu ok e um teste de chat completion devolveu OK. O ZIP publicado passou no teste de integridade e tem checksum SHA-256 incluído. A validação gráfica/funcional em Windows 11 nativo continua pendente, incluindo DPI/múltiplos monitores, Acrylic, arranque automático e WebEngine. Esta versão é Alpha e pode conter falhas.
