@@ -56,3 +56,6 @@ Thumbs.db
 /models/**/*.gguf
 /tools/llama.cpp/win-cpu/*.exe
 /tools/llama.cpp/win-cpu/*.dll
+
+# Local backup copies are workstation-only, not release source.
+*.bak-*
