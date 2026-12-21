@@ -45,7 +45,7 @@
     "@type": "SoftwareApplication",
     "name": "Kairos Bar",
     "alternateName": ["KB", "Kairos Bar Standard", "KBS", "Kairos Bar Synapse"],
-    "description": "Kairos Bar is a desktop productivity dock with an interactive companion called Kai. Linux and Windows support both KB (Standard) and KBS (Synapse) editions. Windows builds are Alpha; the current public Windows ZIP contains KB only.",
+    "description": "Kairos Bar is a desktop productivity dock with an interactive companion called Kai. Linux and Windows support both KB (Standard) and KBS (Synapse) editions. Windows builds are Alpha and have separate KB and KBS ZIP downloads; KBS includes the local Qwen 3 0.6B model.",
     "applicationCategory": "UtilitiesApplication",
     "applicationSubCategory": "Desktop productivity",
     "operatingSystem": "Linux, Windows",
@@ -304,7 +304,7 @@
           <p class="eyebrow"><span class="badge" data-i18n="badge.kbs">KBS only</span></p>
           <h2 id="synapse-title" data-i18n="f.syn.t">Synapse — Local AI Conversation</h2>
           <p class="lead" data-i18n="f.syn.d">Talk to Kai through a conversation layer driven by a language model that runs locally on your machine. Available in the KBS edition for Linux and Windows.</p>
-          <p class="synapse-note"><svg class="i"><use href="#i-alert"/></svg><span data-i18n="f.syn.n">Synapse is available in KBS for both Linux and Windows. The Windows KBS project is a separate Alpha build and is not included in the currently published KB ZIP.</span></p>
+          <p class="synapse-note"><svg class="i"><use href="#i-alert"/></svg><span data-i18n="f.syn.n">Synapse is available in KBS for both Linux and Windows. The Windows KBS Alpha package is available as a separate ZIP from the KB download.</span></p>
         </div>
         <div class="synapse-mark reveal" aria-hidden="true">KBS</div>
       </div>
@@ -370,7 +370,7 @@
 
           <article class="platform platform-win reveal">
             <h3 class="display-os">Windows <span class="badge badge-warn" data-i18n="pl.win.badge">Alpha</span></h3>
-            <p class="plat-lead" data-i18n="pl.win.d">Both Windows editions are available in Alpha: KB (Standard) and KBS (Synapse), which includes local AI conversation. The KBS Windows project is a separate build; its ZIP is not yet included in the public release. Native Windows 11 validation remains incomplete.</p>
+            <p class="plat-lead" data-i18n="pl.win.d">Both Windows editions are available in Alpha as separate ZIP packages: KB (Standard) and KBS (Synapse), which includes local AI conversation and the Qwen 3 0.6B model. Native Windows 11 validation remains incomplete.</p>
             <p class="muted" data-i18n="pl.win.n">Validation is still limited, so expect rough edges and treat it as a preview for testing and feedback.</p>
           </article>
         </div>
@@ -398,9 +398,16 @@
           <div class="dl-row reveal">
             <div>
               <h3>Windows <span class="badge badge-warn" data-i18n="pl.win.badge">Alpha</span></h3>
-              <p class="muted"><span data-i18n="dl.linux.v">Version</span> 0.1.7a1 · <span data-i18n="dl.win.d">KB ZIP available · KBS Windows Alpha package pending</span></p>
+              <p class="muted"><span data-i18n="dl.linux.v">Version</span> 0.1.7a1 · <span data-i18n="dl.win.d">KB ZIP · Alpha</span></p>
             </div>
             <a class="btn btn-ghost" href="https://github.com/telicavelino/Kairos-Bar/releases/tag/v0.1.7a1" rel="noopener"><svg class="i"><use href="#i-download"/></svg><span data-i18n="dl.win.cta">Download KB for Windows</span></a>
+          </div>
+          <div class="dl-row reveal">
+            <div>
+              <h3>Windows — KBS <span class="badge badge-warn" data-i18n="pl.win.badge">Alpha</span></h3>
+              <p class="muted"><span data-i18n="dl.linux.v">Version</span> 0.1.7a1 · <span data-i18n="dl.kbs.d">Synapse · Qwen 3 0.6B local model · separate ZIP</span></p>
+            </div>
+            <a class="btn btn-ghost" href="https://github.com/telicavelino/Kairos-Bar/releases/download/v0.1.7a1/Kairos-Bar-KBS-Windows-0.1.7a1-ALPHA.zip" rel="noopener"><svg class="i"><use href="#i-download"/></svg><span data-i18n="dl.kbs.cta">Download KBS for Windows</span></a>
           </div>
         </div>
       </div>
@@ -429,7 +436,7 @@
           </details>
           <details>
             <summary><span data-i18n="faq.q4">Which operating systems are supported?</span><svg class="i"><use href="#i-plus"/></svg></summary>
-            <p data-i18n="faq.a4">Linux is the main platform, with DEB releases for Ubuntu Noble. Both KB (Standard) and KBS (Synapse) have Windows Alpha implementations. The Windows KBS project is separate and its ZIP is not yet attached to the public release; the current Windows download contains KB only. Native Windows compatibility is still being validated.</p>
+            <p data-i18n="faq.a4">Linux is the main platform, with DEB releases for Ubuntu Noble. Windows has separate Alpha ZIP packages for KB (Standard) and KBS (Synapse); KBS includes the local Qwen 3 0.6B model. Native Windows compatibility is still being validated.</p>
           </details>
           <details>
             <summary><span data-i18n="faq.q5">Is Kairos Bar open source?</span><svg class="i"><use href="#i-plus"/></svg></summary>

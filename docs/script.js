@@ -64,7 +64,7 @@
     "f.syn.t": "Synapse — conversa com IA local",
     "badge.kbs": "Só no KBS",
     "f.syn.d": "Converse com o Kai através de uma camada de conversação alimentada por um modelo de linguagem executado localmente no seu computador. Disponível na edição KBS para Linux e Windows.",
-    "f.syn.n": "O Synapse está disponível no KBS para Linux e Windows. O projeto KBS para Windows é uma build Alpha separada e ainda não está incluído no ZIP KB atualmente publicado.",
+    "f.syn.n": "O KBS para Windows tem um pacote Alpha próprio, separado do ZIP KB. Inclui o modelo local Qwen 3 0.6B.",
 
     "ed.eyebrow": "Edições",
     "ed.title": "Duas edições. Uma diferença.",
@@ -90,7 +90,7 @@
     "pl.linux.n": "A dock depende de funcionalidades do gestor de janelas que variam entre ambientes de trabalho. Foi pensada para sessões X11; em Wayland o comportamento depende do compositor, e o GNOME em Wayland recorre ao XWayland quando está disponível. A validação ainda está em curso, por isso o suporte entre distribuições não está garantido.",
     "pl.linux.link": "Ler as notas de compatibilidade",
     "pl.win.badge": "Alpha",
-    "pl.win.d": "As duas edições para Windows estão disponíveis em Alpha: KB (Standard) e KBS (Synapse), que inclui conversação com IA local. O projeto KBS para Windows é uma build separada; o seu ZIP ainda não foi publicado. A validação nativa no Windows 11 continua pendente.",
+    "pl.win.d": "As edições KB e KBS têm pacotes Alpha separados para Windows. O KBS inclui conversação local com o modelo Qwen 3 0.6B. A validação nativa no Windows 11 continua pendente.",
     "pl.win.n": "A validação ainda é limitada; conte com arestas por limar e trate-a como uma pré-visualização para testes e feedback.",
 
     "dl.eyebrow": "Transferências",
@@ -99,8 +99,10 @@
     "dl.linux.v": "Versão",
     "dl.linux.d": "DEB para Ubuntu Noble",
     "dl.linux.cta": "Transferir para Linux",
-    "dl.win.d": "ZIP KB disponível · pacote KBS Windows Alpha pendente",
+    "dl.win.d": "ZIP KB · Alpha",
     "dl.win.cta": "Transferir KB para Windows",
+    "dl.kbs.d": "Synapse · modelo Qwen 3 0.6B local · ZIP separado",
+    "dl.kbs.cta": "Transferir KBS para Windows",
     "dl.all": "Ver todas as versões",
 
     "faq.eyebrow": "FAQ",
@@ -112,7 +114,7 @@
     "faq.q3": "O Synapse funciona localmente?",
     "faq.a3": "Sim. O Synapse assenta num modelo de linguagem executado no seu próprio computador. Faz parte apenas da edição KBS.",
     "faq.q4": "Que sistemas operativos são suportados?",
-    "faq.a4": "O Linux é a plataforma principal, com versões DEB para Ubuntu Noble. As edições KB (Standard) e KBS (Synapse) têm implementações Alpha para Windows. O projeto KBS para Windows é separado e o seu ZIP ainda não está anexado ao release público; a transferência Windows atualmente disponível contém apenas o KB. A compatibilidade nativa com Windows ainda está a ser validada.",
+    "faq.a4": "O Linux é a plataforma principal, com versões DEB para Ubuntu Noble. O Windows tem pacotes Alpha separados para KB (Standard) e KBS (Synapse); o KBS inclui o modelo local Qwen 3 0.6B. A compatibilidade nativa com Windows ainda está a ser validada.",
     "faq.q5": "O Kairos Bar é de código aberto?",
     "faq.a5": "Sim. É distribuído sob a Licença Pública Geral GNU, versão 3 ou posterior (GPL-3.0-or-later), e o código-fonte está no GitHub.",
     "faq.q6": "Como posso reportar um erro?",
