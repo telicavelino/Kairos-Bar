@@ -37,18 +37,23 @@ from PySide6.QtWidgets import (
 
 from kairos_bar.core.backdrop import BackdropMode, BackdropPreferences
 from kairos_bar.core.kai_behavior import KaiBehavior
+from kairos_bar.core.synapse_runtime import SynapseRuntime
+from kairos_bar.core.kai_affect import KaiAffectEngine
 from kairos_bar.core.kai_messages import KaiMessage, KaiMessageAction, KaiMessageCategory, KaiMessageQueue
 from kairos_bar.core.kai_runtime import KaiBehaviorCoordinator, KaiRuntime
 from kairos_bar.core.kai_state import KaiConfig, KaiState
 from kairos_bar.core.kai_stimuli import KaiStimuli
+from kairos_bar.core.browser_content import BrowserContentMonitor
 from kairos_bar.core.kai_movement import KaiMovement, KaiIdleMovementPolicy
 from kairos_bar.interface.qt.dispatcher import QtOwnerThreadDispatcher
 from kairos_bar.interface.qt.kai_widget import KaiCanvas, KaiQtAnimator
+from kairos_bar.interface.qt.kai_chat_window import KaiChatWindow
 from kairos_bar.interface.qt.file_converter import QtFileConverterDialog
 from kairos_bar.interface.qt.icon_utils import install_press_feedback, symbolic_icon
 from kairos_bar.interface.qt.theme import apply_app_theme, palette_for, resolve_theme_mode
 from kairos_bar.interface.qt.windows_modules import WindowsModuleHub
 from kairos_bar.interface.qt.windows_services import WindowsTimerService
+from kairos_bar.interface.qt.welcome_dialog import WindowsWelcomeDialog
 from kairos_bar.core.settings import Settings
 from kairos_bar.core.holy_touch import HolyTouchScheduler, LocalBibleProvider
 from kairos_bar.core.kai_personality import KaiPersonality, KaiPettingTracker
@@ -65,50 +70,54 @@ WM_DPICHANGED = 0x02E0
 class BackdropPreferencesDialog(QDialog):
     """Full Windows preferences, following the Linux control groups."""
 
-    def __init__(self, settings: QSettings, parent: QWidget | None = None, on_live_change=None) -> None:
+    def __init__(
+        self,
+        settings: QSettings,
+        parent: QWidget | None = None,
+        on_live_change=None,
+        app_settings: Settings | None = None,
+    ) -> None:
         super().__init__(parent)
         self.setWindowTitle("Kairos Bar · Preferências")
         self.setWindowFlags(Qt.WindowType.Window | Qt.WindowType.FramelessWindowHint | Qt.WindowType.WindowStaysOnTopHint)
         self.setWindowModality(Qt.WindowModality.NonModal)
         self.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose, True)
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
-        self.setMinimumSize(320, 380)
-        self.resize(372, 540)
+        self.setMinimumSize(340, 400)
+        self.resize(388, 560)
         self._settings = settings
+        self._app_settings = app_settings if app_settings is not None else getattr(parent, "app_settings", None)
         self._on_live_change = on_live_change
         self._palette = palette_for(str(settings.value("appearance/theme", "dark")))
         self._background_customized = settings.value("bar/background_customized", False, type=bool)
         self._background_color = str(settings.value("bar/background_color", self._palette.panel)) if self._background_customized else self._palette.panel
         self._sliders: dict[str, QSlider] = {}
+        self._slider_value_labels: list[QLabel] = []
         self._snapshot = self._capture_snapshot()
-        self.setStyleSheet(
-            "QDialog { background: transparent; border: none; }"
-            f"QFrame#preferencesSurface {{ background: {self._palette.popover}; border: 1px solid {self._palette.border}; border-radius: 14px; }}"
-            f"QFrame#preferencesDivider {{ background: {self._palette.divider}; max-height: 1px; border: 0; }}"
-            f"QGroupBox {{ background: {self._palette.surface}; color: {self._palette.text}; border: 1px solid {self._palette.divider}; border-radius: 10px; margin-top: 12px; padding: 12px 10px 10px 10px; }}"
-            f"QGroupBox::title {{ color: {self._palette.muted}; subcontrol-origin: margin; subcontrol-position: top left; left: 10px; padding: 0 6px; font-size: 11px; font-weight: 600; background: {self._palette.popover}; }}"
-        )
 
-        heading = QLabel("PREFERÊNCIAS", self)
-        heading.setStyleSheet(f"color: {self._palette.accent}; font-size: 12px; font-weight: 800; letter-spacing: 1.2px;")
-        shutdown = QPushButton(self)
-        shutdown.setIcon(symbolic_icon("kairos-power-symbolic.svg", idle_color=self._palette.text, hover_color=self._palette.danger_fg))
-        shutdown.setIconSize(QSize(15, 15)); shutdown.setFixedSize(28, 28)
-        shutdown.setProperty("variant", "ghost")
-        shutdown.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-        shutdown.setToolTip("Sair da Kairos Bar")
-        shutdown.clicked.connect(lambda: parent.close() if parent is not None else QApplication.quit())
-        close = QPushButton(self)
-        close.setIcon(symbolic_icon("x-symbolic.svg", idle_color=self._palette.text, hover_color=self._palette.accent))
-        close.setIconSize(QSize(15, 15)); close.setFixedSize(28, 28)
-        close.setProperty("variant", "ghost")
-        close.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-        close.setToolTip("Fechar preferências"); close.clicked.connect(self.reject)
+        self._heading_label = QLabel("PREFERÊNCIAS", self)
+        self._shutdown_button = QPushButton(self)
+        self._shutdown_button.setIconSize(QSize(15, 15)); self._shutdown_button.setFixedSize(28, 28)
+        self._shutdown_button.setProperty("variant", "ghost")
+        self._shutdown_button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self._shutdown_button.setToolTip("Sair da Kairos Bar")
+        self._shutdown_button.clicked.connect(lambda: parent.close() if parent is not None else QApplication.quit())
+        self._close_button = QPushButton(self)
+        self._close_button.setIconSize(QSize(15, 15)); self._close_button.setFixedSize(28, 28)
+        self._close_button.setProperty("variant", "ghost")
+        self._close_button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self._close_button.setToolTip("Fechar preferências"); self._close_button.clicked.connect(self.reject)
+        self._welcome_button = QPushButton(self)
+        self._welcome_button.setIconSize(QSize(15, 15)); self._welcome_button.setFixedSize(28, 28)
+        self._welcome_button.setProperty("variant", "ghost")
+        self._welcome_button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self._welcome_button.setToolTip("Rever ecrã de boas-vindas")
+        self._welcome_button.clicked.connect(self._open_welcome)
         header = QHBoxLayout(); header.setContentsMargins(2, 0, 2, 2); header.setSpacing(4)
-        header.addWidget(heading); header.addStretch(1); header.addWidget(shutdown); header.addWidget(close)
+        header.addWidget(self._heading_label); header.addStretch(1); header.addWidget(self._shutdown_button); header.addWidget(self._welcome_button); header.addWidget(self._close_button)
 
-        content = QWidget()
-        content.setStyleSheet(f"QWidget {{ background: {self._palette.popover}; color: {self._palette.text}; }} QGroupBox QWidget, QGroupBox QLabel, QGroupBox QCheckBox {{ background: transparent; }}")
+        self._content_widget = QWidget()
+        content = self._content_widget
         body = QVBoxLayout(content); body.setContentsMargins(2, 2, 6, 4); body.setSpacing(10)
 
         general = QGroupBox("Geral")
@@ -131,6 +140,11 @@ class BackdropPreferencesDialog(QDialog):
         self.color_button.clicked.connect(self._choose_background_color)
         color_row = QHBoxLayout(); color_row.setSpacing(6); color_row.addWidget(self.color_button, 1); color_row.addWidget(self.reset_color_button)
         form.addRow("Cor de fundo", color_row)
+        self.review_welcome_button = QPushButton("Rever ecrã de boas-vindas")
+        self.review_welcome_button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.review_welcome_button.setProperty("variant", "ghost")
+        self.review_welcome_button.clicked.connect(self._open_welcome)
+        form.addRow(self.review_welcome_button)
         self.edge.currentIndexChanged.connect(self._emit_live_change)
         self.show_clock.toggled.connect(self._emit_live_change)
         self.theme.currentIndexChanged.connect(self._theme_changed)
@@ -152,13 +166,86 @@ class BackdropPreferencesDialog(QDialog):
         acrylic_form = QFormLayout(acrylic_group); acrylic_form.setSpacing(8)
         self.acrylic = QCheckBox("Ativar Acrylic (Windows 11)"); self.acrylic.setChecked(settings.value("backdrop/enabled", False, type=bool)); acrylic_form.addRow(self.acrylic)
         self.tint = QSlider(Qt.Orientation.Horizontal); self.tint.setRange(0, 100); self.tint.setValue(int(settings.value("backdrop/tint_opacity", 100)))
-        self.tint_label = QLabel(f"Opacidade: {self.tint.value()}%")
-        self.tint.valueChanged.connect(lambda v: (self.tint_label.setText(f"Opacidade: {v}%"), self._emit_live_change()))
+        self.tint_value = QLabel(f"{self.tint.value()}%")
+        self.tint_value.setMinimumWidth(40)
+        self.tint_value.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+        self._slider_value_labels.append(self.tint_value)
+        self.tint.valueChanged.connect(lambda v: (self.tint_value.setText(f"{v}%"), self._emit_live_change()))
         self.acrylic.toggled.connect(self._emit_live_change)
-        acrylic_form.addRow(self.tint_label, self.tint)
-        note = QLabel("O Acrylic depende dos efeitos do Windows 11. Quando indisponível, é usado um fundo opaco.")
-        note.setWordWrap(True); note.setStyleSheet(f"color: {self._palette.muted}; font-size: 10px;")
-        acrylic_form.addRow(note); body.addWidget(acrylic_group)
+        tint_row = QWidget(); tint_row.setStyleSheet("background: transparent;")
+        tint_layout = QHBoxLayout(tint_row); tint_layout.setContentsMargins(0, 0, 0, 0); tint_layout.setSpacing(8)
+        tint_layout.addWidget(self.tint, 1); tint_layout.addWidget(self.tint_value)
+        acrylic_form.addRow("Opacidade", tint_row)
+        self._acrylic_note = QLabel("O Acrylic depende dos efeitos do Windows 11. Quando indisponível, é usado um fundo opaco.")
+        self._acrylic_note.setWordWrap(True)
+        acrylic_form.addRow(self._acrylic_note); body.addWidget(acrylic_group)
+
+        privacy_group = QGroupBox("Proteção e privacidade")
+        privacy_form = QFormLayout(privacy_group); privacy_form.setSpacing(8)
+        sb_enabled = bool(self._app_settings.get("safe_browsing_enabled", False)) if self._app_settings is not None else False
+        sb_action = str(self._app_settings.get("safe_browsing_action", "tab")) if self._app_settings is not None else "tab"
+        self.safe_browsing = QCheckBox("Proteção contra conteúdo adulto (Safe Browsing)")
+        self.safe_browsing.setChecked(sb_enabled)
+        privacy_form.addRow(self.safe_browsing)
+        self.safe_browsing_action = QComboBox()
+        self.safe_browsing_action.addItem("Fechar aba", "tab")
+        self.safe_browsing_action.addItem("Fechar navegador", "window")
+        self.safe_browsing_action.setCurrentIndex(max(0, self.safe_browsing_action.findData(sb_action)))
+        self.safe_browsing_action.setEnabled(sb_enabled)
+        self.safe_browsing.toggled.connect(self.safe_browsing_action.setEnabled)
+        self.safe_browsing.toggled.connect(self._emit_live_change)
+        self.safe_browsing_action.currentIndexChanged.connect(self._emit_live_change)
+        privacy_form.addRow("Ação ao detetar", self.safe_browsing_action)
+        body.addWidget(privacy_group)
+
+        kai_group = QGroupBox("Personalidade do Kai")
+        kai_form = QFormLayout(kai_group); kai_form.setSpacing(8)
+        app_settings = self._app_settings
+        self.kai_speech_enabled = QCheckBox("Ativar falas do Kai")
+        self.kai_speech_enabled.setChecked(bool(app_settings.get("kai_speech_enabled", True)) if app_settings else True)
+        kai_form.addRow(self.kai_speech_enabled)
+
+        self.kai_reaction_frequency = QComboBox()
+        for label, value in (("Baixa", "low"), ("Equilibrada", "balanced"), ("Alta", "high")):
+            self.kai_reaction_frequency.addItem(label, value)
+        self.kai_reaction_frequency.setCurrentIndex(max(0, self.kai_reaction_frequency.findData(str(app_settings.get("kai_reaction_frequency", "balanced")) if app_settings else "balanced")))
+        kai_form.addRow("Frequência de reações", self.kai_reaction_frequency)
+
+        self.kai_message_frequency = QComboBox()
+        for label, value in (("Desligada", "off"), ("Baixa", "low"), ("Normal", "balanced"), ("Alta", "high")):
+            self.kai_message_frequency.addItem(label, value)
+        self.kai_message_frequency.setCurrentIndex(max(0, self.kai_message_frequency.findData(str(app_settings.get("kai_message_frequency", "balanced")) if app_settings else "balanced")))
+        kai_form.addRow("Frequência de mensagens", self.kai_message_frequency)
+
+        self.kai_work_mode = QComboBox()
+        for label, value in (("Discreto", "discreet"), ("Equilibrado", "balanced"), ("Interativo", "interactive")):
+            self.kai_work_mode.addItem(label, value)
+        self.kai_work_mode.setCurrentIndex(max(0, self.kai_work_mode.findData(str(app_settings.get("kai_work_mode", "balanced")) if app_settings else "balanced")))
+        kai_form.addRow("Modo de trabalho", self.kai_work_mode)
+
+        self.kai_animation_intensity = QSlider(Qt.Orientation.Horizontal)
+        self.kai_animation_intensity.setRange(25, 150); self.kai_animation_intensity.setSingleStep(5)
+        self.kai_animation_intensity.setValue(max(25, min(150, int(app_settings.get("kai_animation_intensity", 100)) if app_settings else 100)))
+        self.kai_animation_intensity_value = QLabel(f"{self.kai_animation_intensity.value()}%")
+        intensity_row = QWidget(); intensity_layout = QHBoxLayout(intensity_row)
+        intensity_layout.setContentsMargins(0, 0, 0, 0); intensity_layout.setSpacing(8)
+        intensity_layout.addWidget(self.kai_animation_intensity, 1); intensity_layout.addWidget(self.kai_animation_intensity_value)
+        self.kai_animation_intensity.valueChanged.connect(lambda value: self.kai_animation_intensity_value.setText(f"{value}%"))
+        kai_form.addRow("Intensidade do Kai", intensity_row)
+
+        self.kai_system_reactions_enabled = QCheckBox("Reações ao sistema")
+        self.kai_battery_reactions_enabled = QCheckBox("Reações de bateria")
+        self.kai_weather_reactions_enabled = QCheckBox("Reações meteorológicas")
+        self.kai_cursor_play_enabled = QCheckBox("Brincadeiras com o cursor")
+        for control, key in (
+            (self.kai_system_reactions_enabled, "kai_system_reactions_enabled"),
+            (self.kai_battery_reactions_enabled, "kai_battery_reactions_enabled"),
+            (self.kai_weather_reactions_enabled, "kai_weather_reactions_enabled"),
+            (self.kai_cursor_play_enabled, "kai_cursor_play_enabled"),
+        ):
+            control.setChecked(bool(app_settings.get(key, True)) if app_settings else True)
+            kai_form.addRow(control)
+        body.addWidget(kai_group)
 
         scroll = QScrollArea(); scroll.setWidgetResizable(True); scroll.setFrameShape(QFrame.Shape.NoFrame)
         scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff); scroll.setWidget(content)
@@ -172,6 +259,7 @@ class BackdropPreferencesDialog(QDialog):
         layout = QVBoxLayout(surface); layout.setContentsMargins(14, 12, 14, 12); layout.setSpacing(8)
         layout.addLayout(header); layout.addWidget(scroll, 1); layout.addWidget(footer_sep); layout.addLayout(actions)
         outer = QVBoxLayout(self); outer.setContentsMargins(0, 0, 0, 0); outer.addWidget(surface)
+        self._apply_dialog_theme(str(settings.value("appearance/theme", "dark")))
 
     def _capture_snapshot(self) -> dict[str, object]:
         keys = (
@@ -183,10 +271,34 @@ class BackdropPreferencesDialog(QDialog):
             "appearance/media_artist_size", "appearance/media_control_spacing",
             "appearance/clipboard_width",
         )
-        return {k: self._settings.value(k) for k in keys}
+        snapshot = {k: self._settings.value(k) for k in keys}
+        if self._app_settings is not None:
+            snapshot["__app_safe_browsing_enabled"] = bool(self._app_settings.get("safe_browsing_enabled", False))
+            snapshot["__app_safe_browsing_action"] = str(self._app_settings.get("safe_browsing_action", "tab"))
+            for key, default in (
+                ("kai_speech_enabled", True), ("kai_reaction_frequency", "balanced"),
+                ("kai_message_frequency", "balanced"), ("kai_work_mode", "balanced"),
+                ("kai_animation_intensity", 100), ("kai_system_reactions_enabled", True),
+                ("kai_battery_reactions_enabled", True), ("kai_weather_reactions_enabled", True),
+                ("kai_cursor_play_enabled", True),
+            ):
+                snapshot[f"__app_{key}"] = self._app_settings.get(key, default)
+        return snapshot
 
     def restore_snapshot(self) -> None:
         for key, value in self._snapshot.items():
+            if key == "__app_safe_browsing_enabled":
+                if self._app_settings is not None:
+                    self._app_settings.set("safe_browsing_enabled", bool(value))
+                continue
+            if key == "__app_safe_browsing_action":
+                if self._app_settings is not None:
+                    self._app_settings.set("safe_browsing_action", str(value))
+                continue
+            if key.startswith("__app_"):
+                if self._app_settings is not None:
+                    self._app_settings.set(key.removeprefix("__app_"), value)
+                continue
             if value is None:
                 self._settings.remove(key)
             else:
@@ -202,7 +314,7 @@ class BackdropPreferencesDialog(QDialog):
         slider.setPageStep(max(1, step * 2))
         slider.setValue(max(minimum, min(maximum, int(self._settings.value(key, default)))))
         value = QLabel(str(slider.value())); value.setMinimumWidth(34); value.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
-        value.setStyleSheet(f"color: {self._palette.muted}; font-weight: 600;")
+        self._slider_value_labels.append(value)
         slider.valueChanged.connect(lambda number, target=value: (target.setText(str(number)), self._emit_live_change()))
         row = QWidget(); row.setStyleSheet("background: transparent;"); row_layout = QHBoxLayout(row); row_layout.setContentsMargins(0, 0, 0, 0); row_layout.setSpacing(8)
         row_layout.addWidget(slider, 1); row_layout.addWidget(value)
@@ -230,10 +342,35 @@ class BackdropPreferencesDialog(QDialog):
         self._refresh_color_button()
         self._emit_live_change()
 
+    def _apply_dialog_theme(self, mode: str) -> None:
+        self._palette = palette_for(mode)
+        self.setStyleSheet(
+            "QDialog { background: transparent; border: none; }"
+            f"QFrame#preferencesSurface {{ background: {self._palette.popover}; border: 1px solid {self._palette.border}; border-radius: 14px; }}"
+            f"QFrame#preferencesDivider {{ background: {self._palette.divider}; max-height: 1px; border: 0; }}"
+            f"QGroupBox {{ background: {self._palette.surface}; color: {self._palette.text}; border: 1px solid {self._palette.divider}; border-radius: 10px; margin-top: 12px; padding: 12px 10px 10px 10px; }}"
+            f"QGroupBox::title {{ color: {self._palette.muted}; subcontrol-origin: margin; subcontrol-position: top left; left: 10px; padding: 0 6px; font-size: 11px; font-weight: 600; background: {self._palette.popover}; }}"
+        )
+        self._content_widget.setStyleSheet(
+            f"QWidget {{ background: {self._palette.popover}; color: {self._palette.text}; }} "
+            "QGroupBox QWidget, QGroupBox QLabel, QGroupBox QCheckBox { background: transparent; }"
+        )
+        self._heading_label.setStyleSheet(
+            f"color: {self._palette.accent}; font-size: 12px; font-weight: 800; letter-spacing: 1.2px; background: transparent;"
+        )
+        self._shutdown_button.setIcon(symbolic_icon("kairos-power-symbolic.svg", idle_color=self._palette.text, hover_color=self._palette.danger_fg))
+        self._close_button.setIcon(symbolic_icon("x-symbolic.svg", idle_color=self._palette.text, hover_color=self._palette.accent))
+        self._welcome_button.setIcon(symbolic_icon("sun-symbolic.svg", idle_color=self._palette.text, hover_color=self._palette.accent))
+        self._acrylic_note.setStyleSheet(f"color: {self._palette.muted}; font-size: 10px; background: transparent;")
+        for label in self._slider_value_labels:
+            label.setStyleSheet(f"color: {self._palette.muted}; font-weight: 600; background: transparent;")
+        self._refresh_color_button()
+
     def _theme_changed(self, *_):
+        mode = str(self.theme.currentData())
         if not self._background_customized:
-            self._background_color = palette_for(str(self.theme.currentData())).panel
-            self._refresh_color_button()
+            self._background_color = palette_for(mode).panel
+        self._apply_dialog_theme(mode)
         self._emit_live_change()
 
     def save_preferences(self) -> None:
@@ -248,7 +385,33 @@ class BackdropPreferencesDialog(QDialog):
         self._settings.setValue("bar/background_customized", self._background_customized)
         for key, slider in self._sliders.items():
             self._settings.setValue(key, slider.value())
+        if self._app_settings is not None:
+            self._app_settings.set("safe_browsing_enabled", self.safe_browsing.isChecked())
+            action = str(self.safe_browsing_action.currentData() or "tab")
+            self._app_settings.set("safe_browsing_action", action if action in {"tab", "window"} else "tab")
+            self._app_settings.set("kai_speech_enabled", self.kai_speech_enabled.isChecked())
+            self._app_settings.set("kai_reaction_frequency", str(self.kai_reaction_frequency.currentData() or "balanced"))
+            self._app_settings.set("kai_message_frequency", str(self.kai_message_frequency.currentData() or "balanced"))
+            self._app_settings.set("kai_work_mode", str(self.kai_work_mode.currentData() or "balanced"))
+            self._app_settings.set("kai_animation_intensity", self.kai_animation_intensity.value())
+            self._app_settings.set("kai_system_reactions_enabled", self.kai_system_reactions_enabled.isChecked())
+            self._app_settings.set("kai_battery_reactions_enabled", self.kai_battery_reactions_enabled.isChecked())
+            self._app_settings.set("kai_weather_reactions_enabled", self.kai_weather_reactions_enabled.isChecked())
+            self._app_settings.set("kai_cursor_play_enabled", self.kai_cursor_play_enabled.isChecked())
         self._settings.sync()
+
+
+    def _open_welcome(self) -> None:
+        """Reabre as boas-vindas por cima das preferências, sem tocar nas definições."""
+        parent = self.parentWidget()
+        if parent is None:
+            return
+        dialog = WindowsWelcomeDialog(parent)
+        dialog.setWindowFlag(Qt.WindowType.WindowStaysOnTopHint, True)
+        QTimer.singleShot(0, dialog.raise_)
+        QTimer.singleShot(0, dialog.activateWindow)
+        dialog.exec()
+        dialog.deleteLater()
 
 
 class KaiPopoverDialog(QDialog):
@@ -276,6 +439,14 @@ class KaiPopoverDialog(QDialog):
         title = QLabel("KAI", self)
         title.setStyleSheet(f"color: {palette.accent}; font-size: 12px; font-weight: 800; letter-spacing: 2px;")
         title.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
+        welcome = QPushButton(self)
+        welcome.setIcon(symbolic_icon("sun-symbolic.svg", idle_color=palette.text, hover_color=palette.accent))
+        welcome.setIconSize(QSize(15, 15))
+        welcome.setFixedSize(26, 26)
+        welcome.setProperty("variant", "ghost")
+        welcome.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        welcome.setToolTip("Rever ecrã de boas-vindas")
+        welcome.clicked.connect(lambda: WindowsWelcomeDialog(parent).exec() if parent is not None else None)
         close = QPushButton(self)
         close.setIcon(symbolic_icon("x-symbolic.svg", idle_color=palette.text, hover_color=palette.accent))
         close.setIconSize(QSize(15, 15))
@@ -288,6 +459,7 @@ class KaiPopoverDialog(QDialog):
         header.setContentsMargins(0, 0, 0, 0)
         header.addWidget(title)
         header.addStretch(1)
+        header.addWidget(welcome)
         header.addWidget(close)
 
         drop_card = QFrame(self)
@@ -524,7 +696,7 @@ class KairosBarWindow(QMainWindow):
 
     def __init__(self) -> None:
         super().__init__(None)
-        self.setWindowTitle(f"Kairos Bar {APP_VERSION}")
+        self.setWindowTitle(f"Kairos Bar Synapse {APP_VERSION}")
         self.setWindowFlags(
             Qt.WindowType.FramelessWindowHint
             | Qt.WindowType.Tool
@@ -532,14 +704,18 @@ class KairosBarWindow(QMainWindow):
         )
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
-        self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating, True)
+        # The dock must be activatable on Windows so native mouse activation
+        # is not suppressed by WS_EX_NOACTIVATE-style behavior. Popovers keep
+        # their own no-activation policy; the interactive dock does not.
 
-        self.settings = QSettings("Kairos", "Kairos Bar")
+        self.settings = QSettings("Kairos", "Kairos Bar Synapse")
         self._appbar: Win32AppBar | None = None
         self._appbar_ready = False
         self._running_under_wine = self._detect_wine_runtime()
         self._closing = False
         self._kai_popover: KaiPopoverDialog | None = None
+        self._chat_window: KaiChatWindow | None = None
+        self.synapse_runtime = SynapseRuntime()
         self._speech_popover = KaiSpeechPopover(self)
         self._drag_anchor_x: float | None = None
         self._file_drag_active = False
@@ -590,6 +766,7 @@ class KairosBarWindow(QMainWindow):
             provider=LocalBibleProvider(),
         )
         self.state = KaiState()
+        self.affect_engine = KaiAffectEngine(clock=time.monotonic)
         self.config = KaiConfig(
             width=max(24, min(180, int(self.app_settings.get("kai_width", 64)))),
             height=max(18, min(96, int(self.app_settings.get("kai_height", 42)))),
@@ -599,8 +776,10 @@ class KairosBarWindow(QMainWindow):
         self._toolbar_icon_size = max(12, min(32, int(self.settings.value("appearance/icon_size", self.app_settings.get("icon_size", 20))), self._height - 8))
         self._toolbar_button_size = max(28, self._toolbar_icon_size + 8)
         self.stimuli = KaiStimuli()
+        self._browser_content = BrowserContentMonitor()
+        self._last_safe_browsing_event_id = ""
         self.canvas = KaiCanvas(
-            self.state, self.config, self._send_poke, self, self._set_petting,
+            self.state, self.config, self._on_kai_clicked, self, self._set_petting,
             self._on_kai_drag_move, self._on_kai_drag_end,
         )
         self.canvas.setFixedSize(self.config.width, self.config.height)
@@ -618,8 +797,10 @@ class KairosBarWindow(QMainWindow):
             on_utility_override=self._on_utility_override,
             parent=self,
         )
+        # The coordinator delivers raw neural motors; the affect engine, not a
+        # direct motor-to-face mapping, owns the resulting emotional state.
         self.behavior = KaiBehavior(self.animator.show_neural_expression)
-        self.behavior_coordinator = KaiBehaviorCoordinator(self.behavior.receive_motor)
+        self.behavior_coordinator = KaiBehaviorCoordinator(self._on_neural_motor)
 
         app_data = Path(QStandardPaths.writableLocation(
             QStandardPaths.StandardLocation.AppDataLocation
@@ -688,6 +869,10 @@ class KairosBarWindow(QMainWindow):
 
         self._module_toolbar_buttons: list[QPushButton] = []
         self._module_toolbar_buttons_by_key: dict[str, QPushButton] = {}
+        self._toolbar_icon_specs: list[tuple[QPushButton, str, int, bool]] = [
+            (self.preferences_button, "cog-symbolic.svg", 24, True),
+            (self.search_button, "search-symbolic.svg", 20, True),
+        ]
         self._color_toolbar_widget: QWidget | None = None
         module_specs = (
             ("clipboard", "clipboard-symbolic.svg", "Clipboard", 5),
@@ -731,6 +916,7 @@ class KairosBarWindow(QMainWindow):
             row.addWidget(module_button, 0, Qt.AlignmentFlag.AlignVCenter)
             self._module_toolbar_buttons.append(module_button)
             self._module_toolbar_buttons_by_key[module_key] = module_button
+            self._toolbar_icon_specs.append((module_button, icon_file, 20, False))
 
         row.addStretch(1)
         row.addWidget(self.clock, 0, Qt.AlignmentFlag.AlignVCenter)
@@ -748,6 +934,12 @@ class KairosBarWindow(QMainWindow):
         self._stimulus_timer = QTimer(self)
         self._stimulus_timer.setInterval(50)
         self._stimulus_timer.timeout.connect(self._submit_stimulus_snapshot)
+        self._browser_content_timer = QTimer(self)
+        self._browser_content_timer.setInterval(1000)
+        self._browser_content_timer.timeout.connect(self._poll_browser_content)
+        self._affect_timer = QTimer(self)
+        self._affect_timer.setInterval(100)
+        self._affect_timer.timeout.connect(self._tick_affect)
         self._movement_timer = QTimer(self)
         self._movement_timer.setInterval(16)
         self._movement_timer.timeout.connect(self._advance_movement)
@@ -761,6 +953,8 @@ class KairosBarWindow(QMainWindow):
             self.animator.start()
             self._clock_timer.start()
             self._stimulus_timer.start()
+            self._browser_content_timer.start()
+            self._affect_timer.start()
             self._movement_timer.start()
             self._petting_timer.start()
             self._configure_movement()
@@ -981,11 +1175,23 @@ class KairosBarWindow(QMainWindow):
         self.clock.setText(display)
         self.clock.setToolTip(now.strftime("%A, %d %B %Y · %H:%M:%S"))
 
+    def _on_kai_clicked(self) -> None:
+        """Open the Synapse chat on a direct click on Kai without a hit reaction."""
+        now = time.monotonic()
+        idle_seconds = max(0.0, now - self._last_activity_at)
+        self._last_activity_at = now
+        response = self.personality.handle_event(
+            "kai_interaction", {"idle_seconds": idle_seconds}
+        )
+        self._show_personality_response(response)
+        self._open_kai_chat()
+
     def _send_poke(self) -> None:
         now = time.monotonic()
         idle_seconds = max(0.0, now - self._last_activity_at)
         self._last_activity_at = now
         self.stimuli.record_click()
+        self.apply_affect_stimulus(-0.18, 0.18)
         response = self.personality.handle_event(
             "kai_interaction", {"idle_seconds": idle_seconds}
         )
@@ -993,8 +1199,19 @@ class KairosBarWindow(QMainWindow):
         self._open_kai_popover()
 
     def _show_personality_message(self, message) -> None:
-        if message is None:
+        if message is None or not bool(self.app_settings.get("kai_speech_enabled", True)):
             return
+        message_frequency = str(self.app_settings.get("kai_message_frequency", "balanced"))
+        reaction_frequency = str(self.app_settings.get("kai_reaction_frequency", "balanced"))
+        if message_frequency == "off":
+            return
+        cooldowns = {"low": 180.0, "balanced": 60.0, "high": 20.0}
+        cooldown = max(cooldowns.get(message_frequency, 60.0), cooldowns.get(reaction_frequency, 60.0))
+        now = time.monotonic()
+        last_message = getattr(self, "_last_personality_message_at", 0.0)
+        if now - last_message < cooldown:
+            return
+        self._last_personality_message_at = now
         self._speech_popover.enqueue(message)
         if message.expression:
             self.animator.set_behavior_expression(
@@ -1032,9 +1249,9 @@ class KairosBarWindow(QMainWindow):
         self._show_personality_response(response)
 
     def _create_tray_icon(self) -> None:
-        self._tray = QSystemTrayIcon(QIcon(str(Path(__file__).parents[2] / "assets" / "kairos_bar.ico")), self)
+        self._tray = QSystemTrayIcon(QIcon(str(Path(__file__).parents[2] / "assets" / "kairos_bar_synapse.ico")), self)
         menu = QMenu()
-        open_action = menu.addAction("Abrir Kairos Bar")
+        open_action = menu.addAction("Abrir Kairos Bar Synapse")
         open_action.triggered.connect(self.showNormal)
         modules_action = menu.addAction("Módulos")
         modules_action.triggered.connect(self._open_modules)
@@ -1042,7 +1259,7 @@ class KairosBarWindow(QMainWindow):
         quit_action = menu.addAction("Sair")
         quit_action.triggered.connect(self.close)
         self._tray.setContextMenu(menu)
-        self._tray.setToolTip("Kairos Bar")
+        self._tray.setToolTip("Kairos Bar Synapse")
         self._tray.show()
 
     def _capture_clipboard(self) -> None:
@@ -1255,7 +1472,7 @@ class KairosBarWindow(QMainWindow):
         # settings window.
         clipboard_width = max(300, min(960, int(self.settings.value("appearance/clipboard_width", 440))))
         sizes = {
-            0: (348, 390), 1: (336, 355), 2: (348, 410), 3: (340, 355),
+            0: (384, 410), 1: (336, 355), 2: (348, 410), 3: (340, 355),
             4: (304, 375), 5: (clipboard_width, 375), 6: (272, 174), 7: (340, 440),
             8: (308, 224), 9: (348, 315), 10: (296, 170),
         }
@@ -1347,6 +1564,7 @@ class KairosBarWindow(QMainWindow):
         self.screen_picker_button.setIcon(
             symbolic_icon("kairos-pipette-symbolic.svg", idle_color=bar_palette.text, hover_color=bar_palette.accent)
         )
+        self._toolbar_icon_specs.append((self.screen_picker_button, "kairos-pipette-symbolic.svg", 20, True))
         self.screen_picker_button.setIconSize(QSize(self._toolbar_icon_size, self._toolbar_icon_size))
         self.screen_picker_button.setFixedSize(self._toolbar_button_size, self._toolbar_button_size)
         self.screen_picker_button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
@@ -1701,6 +1919,28 @@ class KairosBarWindow(QMainWindow):
             self.animator.close_mouth()
         self.release_movement("receive")
 
+    def _open_kai_chat(self) -> None:
+        if self._chat_window is None:
+            self._chat_window = KaiChatWindow(self.synapse_runtime, self)
+        if self._chat_window.isVisible():
+            self._chat_window.raise_()
+            self._chat_window.activateWindow()
+            return
+        self._chat_window.apply_theme(self._theme_mode)
+        self._chat_window.adjustSize()
+        anchor_widget = getattr(self, "canvas", self)
+        anchor = anchor_widget.mapToGlobal(anchor_widget.rect().topLeft())
+        screen = QApplication.screenAt(anchor_widget.mapToGlobal(anchor_widget.rect().center())) or self.screen()
+        available = screen.availableGeometry() if screen is not None else QApplication.primaryScreen().availableGeometry()
+        x = anchor.x() + anchor_widget.width() // 2 - self._chat_window.width() // 2
+        y = anchor.y() - self._chat_window.height() - 10 if self._edge == "bottom" else anchor.y() + anchor_widget.height() + 10
+        x = max(available.left() + 8, min(x, available.right() - self._chat_window.width() - 8))
+        y = max(available.top() + 8, min(y, available.bottom() - self._chat_window.height() - 8))
+        self._chat_window.move(x, y)
+        self._chat_window.show()
+        self._chat_window.raise_()
+        self._chat_window.activateWindow()
+
     def _open_kai_popover(self) -> None:
         if self._kai_popover is not None and self._kai_popover.isVisible():
             self._kai_popover.close()
@@ -1787,7 +2027,8 @@ class KairosBarWindow(QMainWindow):
             else self._last_activity_at
         )
         if (
-            self.movement.owner == "rest"
+            str(self.app_settings.get("kai_work_mode", "balanced")) != "discreet"
+            and self.movement.owner == "rest"
             and self.idle_movement_policy.is_due(now, last_activity, self._last_move_at)
         ):
             target = self.idle_movement_policy.choose_target(self.movement)
@@ -1865,6 +2106,77 @@ class KairosBarWindow(QMainWindow):
     def _submit_stimulus_snapshot(self) -> None:
         if not self._closing:
             self.runtime.submit_stimuli(self.stimuli.snapshot())
+
+    def _poll_browser_content(self) -> None:
+        """Consume only the extension's locally classified category metadata."""
+        if self._closing:
+            return
+        snapshot = self._browser_content.snapshot()
+        confirmed_adult = (
+            snapshot.get("active") is True
+            and snapshot.get("category") == "adult"
+            and snapshot.get("confidence") == "high"
+        )
+        self.stimuli.set_inappropriate_content(1.0 if confirmed_adult else 0.0)
+        if not confirmed_adult:
+            self._last_safe_browsing_event_id = ""
+            return
+        event_id = str(snapshot.get("event_id", ""))
+        if (
+            event_id
+            and event_id != self._last_safe_browsing_event_id
+            and bool(self.app_settings.get("safe_browsing_enabled", False))
+        ):
+            self._last_safe_browsing_event_id = event_id
+            action = str(self.app_settings.get("safe_browsing_action", "tab"))
+            if action not in {"tab", "window"}:
+                action = "tab"
+            self._browser_content.send_safe_browsing_close(
+                action=action,
+                tab_id=snapshot.get("tab_id"),
+                window_id=snapshot.get("window_id"),
+                event_id=event_id,
+                state_path=snapshot.get("state_path"),
+            )
+
+    def _on_neural_motor(self, motor: str | None) -> None:
+        """Feed decoded motors into the same continuous affect model as Linux."""
+        normalized = motor.strip().upper() if isinstance(motor, str) else None
+        if normalized == "STARTLE":
+            self.animator.set_behavior_expression(
+                "neural-startle", "surprised", priority=1100, duration_ms=3000
+            )
+            return
+        if normalized in {"CHEER", "ANGRY", "SAD", "SETTLE", "DROWSE", "WANDER"}:
+            self.affect_engine.receive_motor(normalized)
+            self._refresh_affect_visual()
+
+    def apply_affect_stimulus(
+        self, valence_delta: float, arousal_delta: float, *, urgent: bool = False
+    ) -> None:
+        self.affect_engine.apply_stimulus(
+            valence_delta, arousal_delta, urgent=urgent
+        )
+        self._refresh_affect_visual()
+
+    def _refresh_affect_visual(self) -> None:
+        """Map continuous affect onto Kai's existing Qt face vocabulary."""
+        visual = {
+            "happy": "happy",
+            "content": "calm",
+            "curious": "calm",
+            "calm": "calm",
+            "angry": "angry",
+            "melancholic": "melancholic",
+            "sleepy": "sleepy",
+        }.get(self.affect_engine.expression, "calm")
+        self.animator.show_neural_expression(visual)
+
+    def _tick_affect(self) -> None:
+        if self._closing:
+            return
+        self.affect_engine.advance()
+        self._refresh_affect_visual()
 
     def _on_utility_override(self, token: str, active: bool) -> None:
         self.behavior_coordinator.set_utility_override(token, active)
@@ -1981,8 +2293,11 @@ class KairosBarWindow(QMainWindow):
         if new_theme != self._theme_mode:
             self._theme_mode = new_theme
             apply_app_theme(QApplication.instance(), new_theme)
+            if self._chat_window is not None:
+                self._chat_window.apply_theme(new_theme)
         panel_color = self.settings.value("bar/background_color", palette_for(new_theme).panel) if self.settings.value("bar/background_customized", False, type=bool) else palette_for(new_theme).panel
         self._tint = QColor(str(panel_color))
+        self._refresh_toolbar_appearance(new_theme)
         new_edge = str(self.settings.value("bar/edge", "bottom"))
         edge_changed = new_edge != self._edge
         self._edge = new_edge
@@ -1999,6 +2314,29 @@ class KairosBarWindow(QMainWindow):
         if self._speech_popover.isVisible():
             self._speech_popover.reposition()
 
+    def _refresh_toolbar_appearance(self, mode: str) -> None:
+        bar_palette = palette_for(mode)
+        panel_color = self._tint if getattr(self, "_tint", None) is not None and self._tint.isValid() else QColor(bar_palette.panel)
+        fg_color = "#161916" if panel_color.lightness() >= 140 else "#F2F4EF"
+        for button, icon_file, size, accent_hover in getattr(self, "_toolbar_icon_specs", ()):
+            button.setIcon(
+                symbolic_icon(
+                    icon_file,
+                    size=size,
+                    idle_color=fg_color,
+                    hover_color=bar_palette.accent if accent_hover else fg_color,
+                )
+            )
+        self.clock.setStyleSheet(
+            f"QLabel#dockClock {{ background: transparent; border: 0; padding: 0 8px; font-size: 11px; font-weight: 600; color: {fg_color}; }}"
+        )
+        if hasattr(self, "toolbar_hex_entry"):
+            self.toolbar_hex_entry.setStyleSheet(
+                f"QLineEdit {{ background: {bar_palette.surface_alt}; color: {bar_palette.text}; "
+                f"border: 1px solid {bar_palette.divider}; border-radius: 5px; padding: 0 4px; font-size: 10px; font-weight: 600; }}"
+                f"QLineEdit:focus {{ border: 1px solid {bar_palette.accent}; }}"
+            )
+
     def _unregister_appbar(self) -> None:
         appbar, self._appbar = self._appbar, None
         self._appbar_ready = False
@@ -2011,6 +2349,7 @@ class KairosBarWindow(QMainWindow):
             self._active_module_dialog,
             self._kai_popover,
             self._speech_popover,
+            self._chat_window,
             getattr(self, "_preferences_dialog", None),
         ):
             if transient is not None:
@@ -2022,12 +2361,15 @@ class KairosBarWindow(QMainWindow):
         self._active_module_dialog = None
         self._active_module_key = None
         self._kai_popover = None
+        self._chat_window = None
 
     def closeEvent(self, event) -> None:  # noqa: N802
         if not self._closing:
             self._closing = True
             self._clock_timer.stop()
             self._stimulus_timer.stop()
+            self._browser_content_timer.stop()
+            self._affect_timer.stop()
             self._movement_timer.stop()
             self._stop_file_drag_watchdog()
             self._file_drag_active = False
@@ -2050,6 +2392,11 @@ class KairosBarWindow(QMainWindow):
             self.animator.stop()
             self.stimuli.reset()
             self.runtime.request_shutdown()
+            threading.Thread(
+                target=self.synapse_runtime.shutdown,
+                name="synapse-windows-cleanup",
+                daemon=True,
+            ).start()
             self._dispatcher.close()
             self._unregister_appbar()
             threading.Thread(

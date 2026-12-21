@@ -39,6 +39,25 @@ class KaiStimuliTests(unittest.TestCase):
         stimuli.set_file_dragging(False)
         self.assertEqual(stimuli.snapshot(now=1.1), {})
 
+    def test_inappropriate_content_is_a_sustained_neural_channel(self):
+        stimuli = KaiStimuli()
+        stimuli.set_inappropriate_content(0.35)
+        self.assertEqual(stimuli.snapshot(now=1.0), {"LONELY": 0.35})
+        stimuli.set_inappropriate_content(4.0)
+        self.assertEqual(stimuli.snapshot(now=1.1), {"LONELY": 1.0})
+        stimuli.set_inappropriate_content(0.0)
+        stimuli.set_inappropriate_content_final(True)
+        self.assertEqual(stimuli.snapshot(now=1.2), {"LONELY": 1.0})
+        stimuli.set_inappropriate_content_final(False)
+        self.assertEqual(stimuli.snapshot(now=1.3), {})
+
+    def test_reset_clears_inappropriate_content_channel(self):
+        stimuli = KaiStimuli()
+        stimuli.set_inappropriate_content(0.8)
+        stimuli.set_inappropriate_content_final(True)
+        stimuli.reset()
+        self.assertEqual(stimuli.snapshot(now=1.0), {})
+
     def test_invalid_numeric_values_are_rejected(self):
         stimuli = KaiStimuli()
         with self.assertRaises(ValueError):

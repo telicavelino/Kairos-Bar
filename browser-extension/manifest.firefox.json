@@ -1,0 +1,35 @@
+{
+  "manifest_version": 2,
+  "name": "Kairos Bar Browser Context",
+  "version": "0.2.0",
+  "description": "Classifies the active tab locally and provides optional Kai Weather Reactions for Kairos Bar.",
+  "permissions": [
+    "tabs",
+    "nativeMessaging",
+    "alarms",
+    "storage",
+    "<all_urls>",
+    "https://api.open-meteo.com/*"
+  ],
+  "options_ui": {
+    "page": "weather_options.html",
+    "open_in_tab": false
+  },
+  "background": {
+    "scripts": [
+      "background.js"
+    ]
+  },
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "kairos-browser-context@kairos-bar.app",
+      "strict_min_version": "109.0"
+    }
+  },
+  "icons": {
+    "16": "icons/icon16.png",
+    "32": "icons/icon32.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  }
+}

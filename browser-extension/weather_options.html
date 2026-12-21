@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="pt">
+<head>
+  <meta charset="utf-8">
+  <title>Kai Weather Reactions — Opções</title>
+  <style>
+    :root { color-scheme: dark; --bg:#161817; --surface:rgba(255,255,255,0.05); --text:#f4f4f5; --muted:rgba(255,255,255,0.65); --green:#1ed760; }
+    * { box-sizing:border-box; }
+    body { margin:0; padding:20px; font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif; background:var(--bg); color:var(--text); }
+    h1 { margin:0 0 6px; font-size:16px; font-weight:600; }
+    p { margin:0 0 14px; font-size:12.5px; line-height:1.5; color:var(--muted); }
+    .group { background:var(--surface); border-radius:12px; overflow:hidden; }
+    .row { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:12px 14px; }
+    .row + .row { border-top:1px solid rgba(255,255,255,0.07); }
+    .row strong { display:block; font-size:13px; font-weight:600; }
+    .row small { display:block; font-size:11.5px; color:var(--muted); margin-top:2px; }
+    button { border:0; border-radius:999px; padding:6px 14px; font-size:12px; font-weight:600; cursor:pointer; background:rgba(255,255,255,0.12); color:var(--text); }
+    button.primary { background:var(--green); color:#05140b; }
+    .status { margin-top:12px; font-size:12px; color:var(--green); }
+  </style>
+</head>
+<body>
+  <h1>Kai Weather Reactions</h1>
+  <p>Funcionalidade opcional. Quando ativada e autorizada, consulta a previsão local via Open-Meteo (cache de 30 min) e envia apenas a categoria meteorológica para a Kairos Bar.</p>
+  <div class="group">
+    <div class="row">
+      <div>
+        <strong>Ativar reações meteorológicas</strong>
+        <small>Desativado por padrão. Podes desligar a qualquer momento.</small>
+      </div>
+      <input type="checkbox" id="weather-enabled">
+    </div>
+    <div class="row">
+      <div>
+        <strong>Autorização de localização</strong>
+        <small id="loc-status">Sem autorização ativa.</small>
+      </div>
+      <div>
+        <button type="button" class="primary" id="auth-btn">Autorizar</button>
+        <button type="button" id="revoke-btn">Revogar</button>
+      </div>
+    </div>
+  </div>
+  <p class="status" id="weather-status"></p>
+  <script src="weather_options.js"></script>
+</body>
+</html>

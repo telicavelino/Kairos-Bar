@@ -21,7 +21,7 @@ VENDORED_CORE = (
     Path(__file__).resolve().parents[1]
     / "kairos_bar/core/_vendor/pestinha/core/nervous_system.py"
 )
-ORIGINAL_CORE_SHA256 = "7e1ea085d0f0cb07792e58a7d7e38331a106cc533c4bc3e7426c7f464bd2b22a"
+EXPECTED_CORE_SHA256 = "337dcd89464e717e8dda081512f1728a19da5e241cc398182dd26858d0c1b82c"
 VENDORED_HELPER_SHA256 = {
     "log.py": "3e909627eea1657d06165a68461ef5f0aead6bac8056a55f1183e2cc0291bdc9",
     "mathutil.py": "1f42b3cd97383b5ebb13beb2a61242625a4ba14cdea91e321fc846fdefff5732",
@@ -30,9 +30,9 @@ VENDORED_HELPER_SHA256 = {
 
 
 class NeuralCoreTests(unittest.TestCase):
-    def test_vendored_core_is_byte_identical_to_audited_source(self):
+    def test_vendored_core_matches_pinned_project_source(self):
         digest = hashlib.sha256(VENDORED_CORE.read_bytes()).hexdigest()
-        self.assertEqual(digest, ORIGINAL_CORE_SHA256)
+        self.assertEqual(digest, EXPECTED_CORE_SHA256)
 
     def test_minimal_vendored_helpers_are_byte_identical_to_audited_source(self):
         helper_dir = VENDORED_CORE.parents[1]
@@ -62,6 +62,49 @@ class NeuralCoreTests(unittest.TestCase):
         self.assertEqual(set(activity), set(brain.motor_names))
         self.assertEqual(brain.time_ms, 100)
         self.assertTrue(all(math.isfinite(rate) and rate >= 0 for rate in activity.values()))
+
+
+    def test_active_synaptic_drive_matches_dense_reference(self):
+        brain = LIFBrain(seed=7)
+        rng = np.random.default_rng(71)
+        for _ in range(100):
+            brain.spikes[:] = rng.integers(0, 2, size=brain.N)
+            brain.pre_gain[:] = rng.uniform(0.1, 1.0, size=brain.N)
+            expected = (brain.spikes * brain.pre_gain) @ brain.W_lif
+            np.testing.assert_allclose(brain._synaptic_drive(), expected, rtol=1e-12, atol=1e-12)
+
+    def test_optimized_network_matches_dense_reference_over_time(self):
+        optimized = LIFBrain(seed=7)
+        dense = LIFBrain(seed=7)
+        optimized.rng = np.random.default_rng(7)
+        dense.rng = np.random.default_rng(7)
+        dense._synaptic_drive = lambda: (dense.spikes * dense.pre_gain) @ dense.W_lif
+        for tick in range(120):
+            stimulus = ({"POKE": 0.8, "CARESS": 0.35} if tick < 12 else
+                        {"DRAG": 0.65} if 35 <= tick < 48 else {})
+            optimized.stimulate(stimulus)
+            dense.stimulate(stimulus)
+            optimized.step(100)
+            dense.step(100)
+            for name in ("v", "a", "ref", "spikes", "trace", "pre_gain", "pool_rate"):
+                np.testing.assert_allclose(getattr(optimized, name), getattr(dense, name), rtol=1e-11, atol=1e-11)
+            np.testing.assert_array_equal(optimized.pool_counts, dense.pool_counts)
+            self.assertEqual(optimized.motor_activity(), dense.motor_activity())
+        self.assertEqual(MotorDecoder().update(optimized.motor_activity(), now=1.0),
+                         MotorDecoder().update(dense.motor_activity(), now=1.0))
+
+    def test_compact_pool_aggregation_matches_dense_onehot_reference(self):
+        brain = LIFBrain(seed=7)
+        rng = np.random.default_rng(72)
+        self.assertFalse(hasattr(brain, "onehot"))
+        self.assertEqual(brain.neuron_pool.nbytes, brain.N * np.dtype(np.intp).itemsize)
+        for _ in range(100):
+            spikes = rng.integers(0, 2, size=brain.N).astype(float)
+            expected = spikes @ np.eye(len(brain.pools))[brain.neuron_pool]
+            active = np.flatnonzero(spikes)
+            actual = (np.bincount(brain.neuron_pool[active], minlength=len(brain.pools))
+                      if active.size else np.zeros(len(brain.pools)))
+            np.testing.assert_array_equal(actual, expected)
 
     def test_motor_decoder_retains_threshold_hysteresis_dwell_and_startle_priority(self):
         brain = LIFBrain(seed=7)

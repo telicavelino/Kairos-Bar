@@ -41,6 +41,19 @@ class KaiPersonalityTests(unittest.TestCase):
     def tearDown(self):
         self.temp.cleanup()
 
+    def test_bible_absence_days_are_persistent_and_use_local_calendar_dates(self):
+        self.assertEqual(self.personality.bible_absence_days(), 0)
+        self.memory.update(
+            bible_last_read_date=(self.now.date() - timedelta(days=1)).isoformat()
+        )
+        self.assertEqual(self.personality.bible_absence_days(), 1)
+        self.memory.update(
+            bible_last_read_date=(self.now.date() - timedelta(days=4)).isoformat()
+        )
+        self.assertEqual(self.personality.bible_absence_days(), 4)
+        self.personality.on_bible_read()
+        self.assertEqual(self.personality.bible_absence_days(), 0)
+
     def test_first_install_without_bible_history_does_not_assume_absence(self):
         self.assertIsNone(self.personality.check_daily_absence())
         self.assertEqual(self.memory.snapshot()["bible_open_count"], 0)
@@ -88,17 +101,41 @@ class KaiPersonalityTests(unittest.TestCase):
         self.assertEqual(weekly.expression, "melancholic")
         self.assertIsNone(self.personality.check_daily_absence())
 
+    def test_bible_popover_surprise_uses_last_opened_date_not_last_read_date(self):
+        self.memory.update(bible_last_opened_date=(self.now.date() - timedelta(days=1)).isoformat())
+        self.assertEqual(self.personality.bible_open_absence_days(), 1)
+        self.memory.update(bible_last_opened_date=self.now.date().isoformat())
+        self.assertEqual(self.personality.bible_open_absence_days(), 0)
+
     def test_open_count_persists_without_claiming_reading_or_emitting_milestones(self):
         self.assertEqual(self.personality.on_bible_opened(), ())
         for _ in range(9):
             self.assertEqual(self.personality.on_bible_opened(), ())
         self.assertEqual(self.memory.snapshot()["bible_open_count"], 10)
+        self.assertEqual(self.memory.snapshot()["satisfaction_points"], 10)
         self.assertEqual(self.memory.snapshot()["bible_last_read_date"], "")
+
+    def test_each_completed_bible_reading_interval_adds_one_satisfaction_point(self):
+        self.personality.on_bible_opened()
+        self.assertEqual(self.memory.snapshot()["satisfaction_points"], 1)
+
+        self.personality.on_bible_read()
+        self.assertEqual(self.memory.snapshot()["satisfaction_points"], 2)
+        self.now += timedelta(minutes=3)
+        self.personality.on_bible_read()
+        self.assertEqual(self.memory.snapshot()["satisfaction_points"], 3)
+        self.assertEqual(self.memory.snapshot()["bible_read_count"], 2)
+
+    def test_bible_reading_intervals_do_not_award_points_when_holy_touch_is_disabled(self):
+        self.settings.values["holy_touch_enabled"] = False
+        self.personality.on_bible_read()
+        self.assertEqual(self.memory.snapshot()["satisfaction_points"], 0)
 
     def test_many_bible_module_openings_never_emit_reading_speech(self):
         for _ in range(50):
             self.assertEqual(self.personality.on_bible_opened(), ())
         self.assertEqual(self.memory.snapshot()["bible_open_count"], 50)
+        self.assertEqual(self.memory.snapshot()["satisfaction_points"], 50)
         self.assertEqual(self.memory.snapshot()["bible_read_count"], 0)
 
     def test_opening_streak_no_longer_claims_a_reading_streak(self):
@@ -259,25 +296,26 @@ class KaiPersonalityTests(unittest.TestCase):
 
 
 class KaiPettingTrackerTests(unittest.TestCase):
-    def test_stationary_hover_and_click_like_short_pass_are_not_petting(self):
+    def test_unconfirmed_hover_or_brief_pass_is_not_counted_as_petting(self):
         tracker = KaiPettingTracker()
         tracker.enter(2, 2, now=10.0)
-        self.assertIsNone(tracker.tick(now=10.3))
-        self.assertIsNone(tracker.tick(now=12.1))
+        self.assertIsNone(tracker.tick(now=10.9))
+        self.assertFalse(tracker.leave())
         self.assertFalse(tracker.active)
 
         tracker.enter(2, 2, now=20.0)
         tracker.move(30, 2, 60)
-        self.assertIsNone(tracker.tick(now=20.1))
+        self.assertIsNone(tracker.tick(now=20.49))
         self.assertFalse(tracker.leave())
 
-    def test_intentional_strokes_confirm_then_reach_short_and_prolonged_stages(self):
+    def test_intentional_strokes_wait_half_second_before_confirmation(self):
         tracker = KaiPettingTracker()
         tracker.enter(2, 2, now=10.0)
         tracker.move(16, 2, 32)
-        self.assertEqual(tracker.tick(now=10.25), "confirmed")
+        self.assertIsNone(tracker.tick(now=10.49))
+        self.assertEqual(tracker.tick(now=10.5), "confirmed")
         self.assertAlmostEqual(tracker.direction, 0.0, delta=1.0)
-        self.assertEqual(tracker.tick(now=11.25), "short")
+        self.assertEqual(tracker.tick(now=11.21), "short")
         self.assertEqual(tracker.tick(now=14.1), "prolonged")
         self.assertIsNone(tracker.tick(now=15.0))
         self.assertTrue(tracker.leave())
@@ -286,11 +324,11 @@ class KaiPettingTrackerTests(unittest.TestCase):
         tracker = KaiPettingTracker()
         tracker.enter(0, 0, now=1.0)
         tracker.move(12, 0, 24)
-        self.assertEqual(tracker.tick(now=1.3), "confirmed")
+        self.assertEqual(tracker.tick(now=2.0), "confirmed")
         tracker.leave()
         tracker.enter(0, 0, now=3.0)
         tracker.move(12, 0, 24)
-        self.assertEqual(tracker.tick(now=3.3), "repeated")
+        self.assertEqual(tracker.tick(now=4.0), "repeated")
 
 
 if __name__ == "__main__":

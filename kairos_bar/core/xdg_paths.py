@@ -50,16 +50,16 @@ def cache_home() -> Path:
     return _xdg_home("XDG_CACHE_HOME", Path.home() / ".cache")
 
 
-def app_config_dir(application: str = "kairos-bar") -> Path:
-    return config_home() / application
+def app_config_dir(application: str | None = None) -> Path:
+    return config_home() / (application or os.environ.get("KAIROS_APP_ID", "kairos-bar"))
 
 
-def app_data_dir(application: str = "kairos-bar") -> Path:
-    return data_home() / application
+def app_data_dir(application: str | None = None) -> Path:
+    return data_home() / (application or os.environ.get("KAIROS_APP_ID", "kairos-bar"))
 
 
-def app_cache_dir(application: str = "kairos-bar") -> Path:
-    return cache_home() / application
+def app_cache_dir(application: str | None = None) -> Path:
+    return cache_home() / (application or os.environ.get("KAIROS_APP_ID", "kairos-bar"))
 
 
 def app_cache_path(*parts: str, preserve_legacy: bool = False) -> Path:

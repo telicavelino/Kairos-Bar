@@ -16,6 +16,9 @@ EYE_SHAPES: dict[str, dict[str, float]] = {
     "calm": {"w_ratio": 1.00, "h_ratio": 0.88, "inner": 0.0, "outer": 0.0, "dy": 0.02},
     "sleepy": {"w_ratio": 1.00, "h_ratio": 0.48, "inner": 0.0, "outer": 0.0, "dy": 0.10},
     "frustrated": {"w_ratio": 1.05, "h_ratio": 0.72, "inner": 0.24, "outer": 0.04, "dy": 0.02},
+    "angry": {"w_ratio": 1.08, "h_ratio": 0.70, "inner": 0.34, "outer": 0.02, "dy": 0.015},
+    "sleeping": {"w_ratio": 1.08, "h_ratio": 0.12, "inner": 0.0, "outer": 0.0, "dy": 0.10},
+    "confused": {"w_ratio": 1.04, "h_ratio": 1.00, "inner": 0.0, "outer": 0.0, "dy": 0.0},
     "melancholic": {"w_ratio": 1.00, "h_ratio": 0.82, "inner": 0.04, "outer": 0.20, "dy": 0.06},
 }
 

@@ -19,8 +19,31 @@ LOGGER = logging.getLogger(__name__)
 TICK_SECONDS = 0.1
 MAX_SIMULATION_STEP_MS = 400
 SAVE_INTERVAL_SECONDS = 60.0
-SUPPORTED_KAI_CHANNELS = frozenset({"POKE", "DRAG"})
+SUPPORTED_KAI_CHANNELS = frozenset({"POKE", "DRAG", "LONELY"})
 _NO_PENDING_STATE = object()
+
+
+class KaiMotorDecoder:
+    """Prefer an emotional SAD output when it competes with CANTO."""
+
+    def __init__(self, decoder=None) -> None:
+        if decoder is None:
+            from kairos_bar.core._vendor.pestinha.core.nervous_system import MotorDecoder
+            decoder = MotorDecoder()
+        self._decoder = decoder
+        self.current: str | None = None
+
+    def update(self, activity: Mapping[str, float], now: float | None = None):
+        timestamp = time.monotonic() if now is None else float(now)
+        previous = self.current
+        motor, changed = self._decoder.update(activity, now=timestamp)
+        if motor == "CANTO" and activity.get("SAD", 0.0) >= self._decoder.threshold:
+            self._decoder.current = "SAD"
+            self._decoder.since = timestamp
+            motor = "SAD"
+            changed = previous != "SAD"
+        self.current = motor
+        return motor, changed
 
 
 class OwnerThreadDispatcher(Protocol):
@@ -235,7 +258,7 @@ class KaiRuntime:
             if self._decoder_factory is None:
                 from kairos_bar.core._vendor.pestinha.core.nervous_system import MotorDecoder
 
-                decoder = MotorDecoder()
+                decoder = KaiMotorDecoder(MotorDecoder())
             else:
                 decoder = self._decoder_factory()
             return brain, decoder
@@ -250,7 +273,7 @@ class KaiRuntime:
             MotorDecoder,
         )
 
-        return LIFBrain(seed=7), MotorDecoder()
+        return LIFBrain(seed=7), KaiMotorDecoder(MotorDecoder())
 
     def _run(self, generation: int) -> None:
         brain = None

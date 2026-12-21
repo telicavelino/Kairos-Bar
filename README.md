@@ -1,6 +1,6 @@
 # Kairos-Bar
 
-> **Windows Alpha — 0.1.7a1**
+> **Windows Synapse Alpha — 0.1.7a1**
 > The Windows port is experimental and still requires real Windows 11 validation. It now includes the Qt dock/AppBar, DWM Acrylic with opaque fallback, Kai interaction and movement, drag-and-drop conversion, Bible (Almeida 1911 offline), Holy Touch scheduling, notes, reminders, persistent timer/Pomodoro, text/image/file clipboard history, global media keys, screen Color Picker, manual Kairos Flow profiles, startup registration and preferences. Known limitations: media metadata/artwork and automatic Windows context detection are not implemented; document/video conversion requires compatible external tools; multi-monitor/DPI behavior, Acrylic rendering, packaging and startup must be validated on Windows 11. **Beta de testes: podem existir falhas e funcionalidades incompletas.**
 
 **Kairos Bar** é um projeto de dock de produtividade multiplataforma, construído em Python. A versão Linux usa GTK4 e a porta Windows usa Qt/PySide6. A versão Windows permanece Alpha; a versão Linux é distribuída como Beta. O código partilhado vive no pacote `kairos_bar`, incluindo o núcleo local do Kai.
@@ -11,9 +11,9 @@ A porta Windows usa Qt/PySide6 e a integração Win32/DWM. Consulte
 [`docs/windows-stage5-dock-shell.md`](docs/windows-stage5-dock-shell.md) para
 ver o estado real, requisitos, execução e limitações. O script
 `tools/windows/build_alpha.ps1` prepara uma pasta executável em Windows 11;
-não cria ainda um instalador certificado. A dependência gráfica usa
-`PySide6-Essentials` abaixo da versão 6.10 para evitar a dependência ICU
-ausente nas wheels Windows mais recentes.
+não cria ainda um instalador certificado. A dependência gráfica usa o pacote
+completo `PySide6` abaixo da versão 6.10, incluindo Qt WebEngine e WebChannel
+para a apresentação de boas-vindas partilhada com o site.
 
 ## Requisitos
 
@@ -141,3 +141,27 @@ A análise da origem do núcleo neural considerado para integração está em
 Ao redistribuir código objeto do Kairos-Bar, disponibilize o Código-Fonte
 Correspondente da versão distribuída por um dos meios previstos na secção 6
 da GPLv3. Preserve os avisos de licença e as atribuições dos recursos incluídos.
+
+
+## Synapse local (Windows)
+
+A variante inclui o modelo Qwen3-0.6B na pasta models/qwen3-0.6b. O script
+`tools/windows/build_alpha.ps1` descarrega, se necessário, o GGUF Q4_K_M do
+repositório Unsloth e valida o SHA-256 antes de empacotar. O servidor
+llama-server.exe é iniciado apenas quando a primeira mensagem é enviada e
+escuta exclusivamente em 127.0.0.1. Para indicar uma instalação própria do
+llama.cpp, define KAIROS_LLAMA_SERVER com o caminho completo para
+llama-server.exe. O processo é encerrado ao sair da aplicação; se a janela
+de conversa ficar sem atividade durante cinco minutos, o servidor é encerrado
+e será iniciado novamente na próxima mensagem.
+
+As configurações e dados desta variante usam o identificador
+kairos-bar-synapse, separado da instalação Kairos Bar normal.
+
+### Windows browser extension
+
+The expanded browser extension is in browser-extension/. Install it in the
+browser, note its Chromium extension ID, then run
+python tools/windows/install_browser_native_host.py --chromium-extension-id ID
+(or add --firefox for Firefox). The native host stores local category,
+hostname and event metadata in independent KB/KBS cache locations.

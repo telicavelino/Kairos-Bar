@@ -17,3 +17,19 @@
 - O núcleo original está integrado em `kairos_bar/core/_vendor/pestinha/core/nervous_system.py`
   e validado isoladamente; o runtime GTK executa-o num worker. As saídas motoras
   ainda não estão ligadas às expressões visuais do Kai.
+
+## Qwen3-0.6B GGUF — modelo incluído no pacote KBS Windows
+
+- Modelo: `Qwen3-0.6B-Q4_K_M.gguf`.
+- Repositório de quantização: https://huggingface.co/unsloth/Qwen3-0.6B-GGUF
+- Modelo base: Qwen/Qwen3-0.6B.
+- Licença declarada pelo repositório do modelo GGUF: Apache License 2.0.
+- O ficheiro `models/qwen3-0.6b/LICENSE-Qwen3.txt` contém a licença do modelo base.
+
+## llama.cpp — runtime local incluído no pacote KBS Windows
+
+- Projeto: https://github.com/ggml-org/llama.cpp
+- Build de origem: b13171 (binários Windows CPU).
+- Licença: MIT.
+- O ficheiro `tools/llama.cpp/win-cpu/LICENSE-llama.cpp` contém o texto da licença.
+- A licença do runtime LLVM OpenMP está em `tools/llama.cpp/win-cpu/LICENSE-LLVM-OpenMP`.

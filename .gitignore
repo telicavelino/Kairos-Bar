@@ -48,3 +48,11 @@ Thumbs.db
 *~
 *.swp
 *.swo
+
+# The quantized model is distributed separately from source control.
+/models/*.gguf
+
+# Large third-party runtime/model artifacts are fetched by the Windows build script.
+/models/**/*.gguf
+/tools/llama.cpp/win-cpu/*.exe
+/tools/llama.cpp/win-cpu/*.dll
