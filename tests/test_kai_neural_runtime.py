@@ -78,8 +78,8 @@ class KaiNeuralRuntimeTests(unittest.TestCase):
             decoder_factory=_FakeDecoder,
             tick_seconds=0.01,
         )
-        runtime.submit_stimuli({"POKE": 0.2, "INVENTED": 1.0})
-        runtime.submit_stimuli({"DRAG": 4.0, "POKE": -2.0})
+        runtime.submit_stimuli({"POKE": 0.2, "LONELY": 0.4, "INVENTED": 1.0})
+        runtime.submit_stimuli({"DRAG": 4.0, "POKE": -2.0, "LONELY": 0.6})
         self.assertTrue(runtime.start())
 
         context = GLib.MainContext.default()
@@ -96,8 +96,25 @@ class KaiNeuralRuntimeTests(unittest.TestCase):
         self.assertTrue(delivered)
         self.assertEqual(delivered[0], ("WATCH", main_thread))
         self.assertTrue(_FakeBrain.instances[0].inputs)
-        self.assertEqual(_FakeBrain.instances[0].inputs[0], {"DRAG": 1.0})
+        self.assertEqual(_FakeBrain.instances[0].inputs[0], {"DRAG": 1.0, "LONELY": 0.6})
         self.assertTrue(_FakeBrain.instances[0].saved)
+
+    def test_sustained_inappropriate_content_channels_are_supported(self):
+        from kairos_bar.interface.bar.kai_runtime import SUPPORTED_KAI_CHANNELS
+
+        self.assertIn("LONELY", SUPPORTED_KAI_CHANNELS)
+
+    def test_sad_motor_is_not_hidden_by_competing_canto_decision(self):
+        from kairos_bar.core._vendor.pestinha.core.nervous_system import MotorDecoder
+        from kairos_bar.interface.bar.kai_runtime import KaiMotorDecoder
+
+        decoder = KaiMotorDecoder(MotorDecoder(min_dwell=0.0))
+        activity = {name: 0.0 for name in ("CANTO", "SAD", "CHEER", "ANGRY", "SETTLE", "DROWSE", "WANDER", "WATCH", "STARTLE", "SENTAR", "FUGIR", "CARTAZ", "TRAVESSURA", "PAPEL", "ACEITAR")}
+        activity["CANTO"] = 20.0
+        activity["SAD"] = 8.0
+
+        self.assertEqual(decoder.update(activity, now=1.0), ("SAD", True))
+        self.assertEqual(decoder.current, "SAD")
 
     def test_utility_overrides_hold_latest_motor_until_all_finish(self):
         applied: list[str | None] = []

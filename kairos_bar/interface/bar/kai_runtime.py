@@ -23,7 +23,7 @@ LOGGER = logging.getLogger(__name__)
 TICK_SECONDS = 0.1
 MAX_SIMULATION_STEP_MS = 400
 SAVE_INTERVAL_SECONDS = 60.0
-SUPPORTED_KAI_CHANNELS = frozenset({"POKE", "DRAG"})
+SUPPORTED_KAI_CHANNELS = frozenset({"POKE", "DRAG", "LONELY"})
 _NO_PENDING_STATE = object()
 
 
@@ -92,6 +92,33 @@ class KaiBehaviorCoordinator:
                 and self._clock() - self._latest_motor_at <= self._pending_motor_max_age
             )
             self._on_neural_motor(self._latest_motor if latest_is_fresh else None)
+
+
+class KaiMotorDecoder:
+    """Prefer a decoded emotional SAD motor over its competing CANTO decision."""
+
+    def __init__(self, decoder=None) -> None:
+        if decoder is None:
+            from kairos_bar.core._vendor.pestinha.core.nervous_system import MotorDecoder
+
+            decoder = MotorDecoder()
+        self._decoder = decoder
+        self.current: str | None = None
+
+    def update(self, activity: Mapping[str, float], now: float | None = None):
+        timestamp = time.monotonic() if now is None else float(now)
+        previous = self.current
+        motor, changed = self._decoder.update(activity, now=timestamp)
+        # GLOOM can excite both SAD (emotion) and CANTO (decision). The
+        # one-output decoder otherwise hides the emotional motor behind the
+        # physical decision. Preserve the actual SAD firing when both compete.
+        if motor == "CANTO" and activity.get("SAD", 0.0) >= self._decoder.threshold:
+            self._decoder.current = "SAD"
+            self._decoder.since = timestamp
+            motor = "SAD"
+            changed = previous != "SAD"
+        self.current = motor
+        return motor, changed
 
 
 class KaiRuntime:
@@ -228,9 +255,7 @@ class KaiRuntime:
         if self._brain_factory is not None:
             brain = self._brain_factory()
             if self._decoder_factory is None:
-                from kairos_bar.core._vendor.pestinha.core.nervous_system import MotorDecoder
-
-                decoder = MotorDecoder()
+                decoder = KaiMotorDecoder()
             else:
                 decoder = self._decoder_factory()
             return brain, decoder
@@ -240,12 +265,9 @@ class KaiRuntime:
         # user setting, otherwise keep the neural worker single-threaded.
         os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")
 
-        from kairos_bar.core._vendor.pestinha.core.nervous_system import (
-            LIFBrain,
-            MotorDecoder,
-        )
+        from kairos_bar.core._vendor.pestinha.core.nervous_system import LIFBrain
 
-        return LIFBrain(seed=7), MotorDecoder()
+        return LIFBrain(seed=7), KaiMotorDecoder()
 
     def _run(self, generation: int) -> None:
         brain = None

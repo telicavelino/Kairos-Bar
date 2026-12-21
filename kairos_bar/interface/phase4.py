@@ -10,6 +10,10 @@ import math
 import os
 import threading
 import uuid
+import ipaddress
+import urllib.error
+import urllib.parse
+import urllib.request
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Callable
@@ -19,7 +23,60 @@ import gi
 gi.require_version("Gtk", "4.0")
 from gi.repository import Gio, GLib, Gtk
 
+from kairos_bar.core.motion import configure_stack
+
 LOGGER = logging.getLogger(__name__)
+_URL_SHORTENER_POOL = __import__("concurrent.futures").futures.ThreadPoolExecutor(
+    max_workers=1, thread_name_prefix="kairos-url-shortener"
+)
+
+
+def _normalize_shortenable_url(value: str) -> str:
+    """Validate an absolute public HTTP(S) URL before sharing it with is.gd."""
+    value = str(value or "").strip()
+    if not value or len(value) > 4096 or any(ch.isspace() for ch in value):
+        raise ValueError("Introduz um URL válido.")
+    try:
+        parsed = urllib.parse.urlsplit(value)
+        hostname = parsed.hostname
+        _ = parsed.port  # Force validation of malformed ports.
+    except ValueError as error:
+        raise ValueError("O URL introduzido não é válido.") from error
+    if parsed.scheme.lower() not in {"http", "https"} or not parsed.netloc or not hostname:
+        raise ValueError("O URL deve começar por http:// ou https://.")
+    if parsed.username is not None or parsed.password is not None:
+        raise ValueError("URLs com credenciais não são aceites.")
+    host = hostname.rstrip(".").lower()
+    if host in {"localhost", "localhost.localdomain"} or host.endswith((".local", ".internal", ".localhost")):
+        raise ValueError("URLs de redes locais não podem ser encurtados.")
+    try:
+        address = ipaddress.ip_address(host)
+    except ValueError:
+        address = None
+    if address is not None and (
+        address.is_private or address.is_loopback or address.is_link_local
+        or address.is_reserved or address.is_multicast or address.is_unspecified
+    ):
+        raise ValueError("URLs com endereços IP privados não são aceites.")
+    return value
+
+
+def _shorten_url_with_isgd(url: str) -> str:
+    """Create a short link through the public is.gd API."""
+    query = urllib.parse.urlencode({"format": "simple", "url": url})
+    request = urllib.request.Request(
+        f"https://is.gd/create.php?{query}",
+        headers={"User-Agent": "Kairos-Bar/1.7 URL Shortener"},
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=15) as response:
+            result = response.read(2048).decode("utf-8", errors="replace").strip()
+    except (urllib.error.URLError, TimeoutError, OSError) as error:
+        raise RuntimeError("Não foi possível contactar o serviço de encurtamento.") from error
+    if not result.startswith(("https://is.gd/", "http://is.gd/")):
+        message = result.removeprefix("Error:").strip()
+        raise RuntimeError(message or "O serviço não conseguiu encurtar este URL.")
+    return result
 
 
 def build_productivity_module(module: str, settings):
@@ -456,7 +513,7 @@ def _build_tools():
     pages = Gtk.Stack()
     pages.set_vhomogeneous(False)
     pages.set_transition_type(Gtk.StackTransitionType.SLIDE_LEFT_RIGHT)
-    pages.set_transition_duration(140)
+    configure_stack(pages)
 
     # Segmented tab bar with smoothly sliding #1ED760 indicator behind black text.
     tab_overlay = Gtk.Overlay()
@@ -521,7 +578,7 @@ def _build_tools():
 
     first_tab = None
     tabs: list[Gtk.ToggleButton] = []
-    for idx, label_text in enumerate(("Calculadora", "Unidades", "Cor", "Relógio")):
+    for idx, label_text in enumerate(("Calculadora", "Unidades", "Cor", "Relógio", "Links")):
         tab = Gtk.ToggleButton(label=label_text)
         tab.set_focus_on_click(False)
         tab.set_hexpand(True)
@@ -645,6 +702,79 @@ def _build_tools():
     color.append(color_row)
     color.append(color_output)
 
+    # Encurtador de URLs: a chamada de rede ocorre fora da thread GTK.
+    url_page = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=7)
+    url_input = Gtk.Entry()
+    _enable_entry_focus(url_input)
+    url_input.set_placeholder_text("https://exemplo.com/um-link-longo")
+    shorten_button = Gtk.Button.new_with_label("Encurtar URL")
+    shorten_button.set_focus_on_click(False)
+    url_status = Gtk.Label(label="O URL será enviado ao serviço is.gd para gerar o link curto.")
+    url_status.set_xalign(0)
+    url_status.set_wrap(True)
+    url_status.add_css_class("popover-note")
+    url_result_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+    url_result = Gtk.Entry()
+    url_result.set_editable(False)
+    url_result.set_hexpand(True)
+    url_result.set_tooltip_text("URL encurtado")
+    copy_url_button = Gtk.Button.new_with_label("Copiar")
+    copy_url_button.set_focus_on_click(False)
+    url_result_row.append(url_result)
+    url_result_row.append(copy_url_button)
+    url_result_row.set_visible(False)
+    url_state = {"alive": True, "token": 0}
+
+    def copy_short_url(_button):
+        short_url = url_result.get_text().strip()
+        if short_url:
+            root.get_display().get_clipboard().set(short_url)
+            url_status.set_text("Link curto copiado.")
+
+    def complete_shortening(token, result=None, error=None):
+        if not url_state["alive"] or token != url_state["token"]:
+            return GLib.SOURCE_REMOVE
+        shorten_button.set_sensitive(True)
+        if error is not None:
+            url_status.set_text(str(error))
+            url_result_row.set_visible(False)
+        else:
+            url_result.set_text(result)
+            url_result_row.set_visible(True)
+            url_status.set_text("Link curto criado com sucesso.")
+        return GLib.SOURCE_REMOVE
+
+    def start_shortening(_button):
+        try:
+            original_url = _normalize_shortenable_url(url_input.get_text())
+        except ValueError as error:
+            url_status.set_text(str(error))
+            url_input.grab_focus()
+            return
+        url_state["token"] += 1
+        token = url_state["token"]
+        shorten_button.set_sensitive(False)
+        url_result_row.set_visible(False)
+        url_status.set_text("A criar o link curto…")
+        future = _URL_SHORTENER_POOL.submit(_shorten_url_with_isgd, original_url)
+
+        def finished(task):
+            try:
+                result = task.result()
+                GLib.idle_add(complete_shortening, token, result, None)
+            except Exception as error:
+                GLib.idle_add(complete_shortening, token, None, error)
+
+        future.add_done_callback(finished)
+
+    shorten_button.connect("clicked", start_shortening)
+    url_input.connect("activate", start_shortening)
+    copy_url_button.connect("clicked", copy_short_url)
+    url_page.append(url_input)
+    url_page.append(shorten_button)
+    url_page.append(url_result_row)
+    url_page.append(url_status)
+
     # Relógio: centralizado dentro de caixa com fundo
     clock = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
     clock.add_css_class("tools-result-box")
@@ -664,11 +794,13 @@ def _build_tools():
         return GLib.SOURCE_CONTINUE
 
     clock_source = GLib.timeout_add_seconds(1, update_clock)
-    for index, page in enumerate((calc, unit, color, clock)):
+    for index, page in enumerate((calc, unit, color, clock, url_page)):
         pages.add_named(page, str(index))
     root.append(pages)
 
     def cleanup():
+        url_state["alive"] = False
+        url_state["token"] += 1
         GLib.source_remove(clock_source)
         if anim_state["id"]:
             GLib.source_remove(anim_state["id"])

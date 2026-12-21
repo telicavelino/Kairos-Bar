@@ -74,8 +74,10 @@ class KaiBehaviorTests(unittest.TestCase):
         behavior.receive_motor("WATCH")
         behavior.invalidate_visual_state()
         behavior.receive_motor("WATCH")
+        behavior.receive_motor("STARTLE")
 
-        self.assertEqual(applied, ["attentive", "attentive"])
+        self.assertEqual(applied, [])
+        self.assertEqual(behavior.latest_resolution.kind, "non_visual")
 
     def test_mapping_rejects_calls_outside_its_owner_thread(self):
         behavior = KaiBehavior(lambda _expression: None)

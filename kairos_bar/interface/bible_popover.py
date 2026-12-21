@@ -8,6 +8,7 @@ gi.require_version("Gtk", "4.0")
 from gi.repository import GLib, Gtk
 
 from kairos_bar.core.holy_touch import LocalBibleProvider, TRANSLATION_NAME
+from kairos_bar.core.motion import configure_stack
 
 
 def _nav_icon_btn(icon: str, tooltip: str) -> Gtk.Button:
@@ -76,7 +77,7 @@ def build_bible_popover(settings, on_read=None) -> Gtk.Widget:
     # ── Stack: reader | books | chapters ─────────────────────────────────────
     stack = Gtk.Stack()
     stack.set_transition_type(Gtk.StackTransitionType.CROSSFADE)
-    stack.set_transition_duration(140)
+    configure_stack(stack)
     stack.set_hhomogeneous(True)
     stack.set_vhomogeneous(False)
 

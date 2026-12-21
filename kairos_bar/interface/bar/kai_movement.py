@@ -165,6 +165,7 @@ class KaiMovement:
         "manual_drag": 2,
         "drag": 10,
         "petting_refusal": 5,
+        "safe_browsing": 25,
         "receive": 30,
         "processing": 40,
     }
@@ -395,3 +396,21 @@ class KaiMovement:
             self.x = self._target_x
             self.velocity = 0.0
         return self.x
+
+
+def vertical_drift_offset(
+    elapsed: float,
+    *,
+    max_amplitude: float = 2.0,
+    intensity: float = 1.0,
+) -> float:
+    """Compute a subtle, non-mechanical vertical bobbing offset within safe bounds."""
+    if not math.isfinite(elapsed) or not math.isfinite(max_amplitude) or not math.isfinite(intensity):
+        return 0.0
+    amp = max(0.0, min(3.0, float(max_amplitude))) * max(0.0, min(1.5, float(intensity)))
+    if amp <= 0.0:
+        return 0.0
+    # Combine two incommensurate frequencies with a smooth envelope so motion
+    # feels organic rather than a rigid metronome loop.
+    raw = 0.65 * math.sin(elapsed * 1.15) + 0.35 * math.sin(elapsed * 0.53 + 1.1)
+    return max(-amp, min(amp, raw * amp))

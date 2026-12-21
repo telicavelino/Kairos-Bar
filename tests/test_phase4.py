@@ -13,7 +13,13 @@ from gi.repository import GObject, Gtk, GLib
 
 from kairos_bar.core.settings import Settings
 from kairos_bar.core.kairos_flow import check_context_suggestion, get_profiles
-from kairos_bar.interface.phase4 import _item_due_at, _safe_calculate, notify_due_reminders
+from kairos_bar.interface.phase4 import (
+    _item_due_at,
+    _normalize_shortenable_url,
+    _safe_calculate,
+    _shorten_url_with_isgd,
+    notify_due_reminders,
+)
 from kairos_bar.interface.phase5 import FLOW_MODULES, MODULE_ICONS
 
 
@@ -40,6 +46,44 @@ class PhaseFourTests(unittest.TestCase):
         for expression in ("9**9**9", "2**5000", "(2**100)**100"):
             with self.assertRaises(ValueError):
                 _safe_calculate(expression)
+
+    def test_url_shortener_accepts_public_http_urls(self):
+        self.assertEqual(
+            _normalize_shortenable_url("  https://example.com/path?q=1  "),
+            "https://example.com/path?q=1",
+        )
+        self.assertEqual(
+            _normalize_shortenable_url("http://example.com"),
+            "http://example.com",
+        )
+
+    def test_url_shortener_rejects_invalid_or_private_urls(self):
+        for value in (
+            "", "example.com", "ftp://example.com/file",
+            "http://localhost", "http://127.0.0.1",
+            "http://192.168.1.20", "https://user:pass@example.com",
+            "https://example.com/a b",
+        ):
+            with self.subTest(value=value):
+                with self.assertRaises(ValueError):
+                    _normalize_shortenable_url(value)
+
+    def test_url_shortener_handles_isgd_response(self):
+        class Response:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *_args):
+                return False
+
+            def read(self, _size):
+                return b"https://is.gd/abc123\n"
+
+        with patch("kairos_bar.interface.phase4.urllib.request.urlopen", return_value=Response()):
+            self.assertEqual(
+                _shorten_url_with_isgd("https://example.com"),
+                "https://is.gd/abc123",
+            )
 
     def test_productivity_data_persists(self):
         with tempfile.TemporaryDirectory() as folder:

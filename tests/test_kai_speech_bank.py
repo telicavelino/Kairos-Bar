@@ -274,6 +274,7 @@ class KaiSpeechBankTests(unittest.TestCase):
     def _snapshot(track_id, title, artist, status="Playing"):
         return {
             "available": True,
+            "is_music_source": True,
             "track_id": track_id,
             "title": title,
             "artist": artist,
@@ -328,6 +329,18 @@ class KaiSpeechBankTests(unittest.TestCase):
         no_player = KaiPersonality(_Settings(), memory=no_player_memory, now=lambda: self.now)
         self.assertIsNone(no_player.on_media_snapshot({"available": False}))
         self.assertEqual(no_player_memory.snapshot()["music_history"]["sequence"], [])
+
+    def test_non_music_mpris_metadata_never_becomes_an_artist(self):
+        video_memory = KaiPersonalityMemory(Path(self.temp.name) / "video.json")
+        video = KaiPersonality(_Settings(), memory=video_memory, now=lambda: self.now)
+        snapshot = self._snapshot("/video/1", "A Film", "An Actor")
+        snapshot.update({"player": "firefox", "is_music_source": False})
+        self.assertIsNone(video.on_media_snapshot(snapshot))
+        history = video_memory.snapshot()["music_history"]
+        self.assertEqual(history["artists"], {})
+        self.assertEqual(history["tracks"], {})
+        self.assertEqual(history["sequence"], [])
+        self.assertEqual(history["last_status"], "Stopped")
 
     def test_repeat_track_requires_an_observed_restart(self):
         with patch(

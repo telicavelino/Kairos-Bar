@@ -5,7 +5,7 @@ from unittest.mock import patch
 
 from gi.repository import GLib
 
-from kairos_bar.core.mpris import MprisPlayer
+from kairos_bar.core.mpris import MprisPlayer, explicit_content_status, is_music_source
 
 
 class _PartiallyFailingBus:
@@ -32,11 +32,45 @@ class _CachedProperties:
 
 
 class MprisResilienceTests(unittest.TestCase):
+    def test_explicit_content_status_distinguishes_explicit_clean_and_unknown(self):
+        self.assertIs(explicit_content_status({"mpris:explicit": True}), True)
+        self.assertIs(explicit_content_status({"xesam:contentRating": "Explicit"}), True)
+        self.assertIs(explicit_content_status({"contentRating": ["Clean"]}), False)
+        self.assertIs(explicit_content_status({"title": "Song"}), None)
+
+    def test_explicit_content_flag_does_not_make_non_music_source_eligible(self):
+        metadata = {"mpris:explicit": True}
+        self.assertFalse(is_music_source("firefox", metadata))
+        self.assertTrue(is_music_source("spotify", metadata))
+
+    def test_music_source_allowlist_rejects_generic_video_and_browser_players(self):
+        self.assertTrue(is_music_source("spotify"))
+        self.assertTrue(is_music_source("youtube-music"))
+        self.assertFalse(is_music_source("firefox"))
+        self.assertFalse(is_music_source("chromium"))
+        self.assertFalse(is_music_source("vlc"))
+
+    def test_music_site_url_is_allowed_but_generic_youtube_video_is_not(self):
+        self.assertTrue(is_music_source("firefox", {"xesam:url": "https://music.youtube.com/watch?v=abc"}))
+        self.assertTrue(is_music_source("chromium", {"xesam:url": "https://open.spotify.com/track/abc"}))
+        self.assertFalse(is_music_source("firefox", {"xesam:url": "https://www.youtube.com/watch?v=abc"}))
+        self.assertTrue(is_music_source("firefox", {
+            "xesam:url": "https://www.youtube.com/watch?v=XbGs_qK2PQA",
+            "xesam:title": "Eminem - Rap God (Explicit)",
+            "xesam:artist": ["EminemVEVO"],
+        }))
+        self.assertFalse(is_music_source("firefox", {
+            "xesam:url": "https://www.youtube.com/watch?v=abc",
+            "xesam:title": "Funny cats compilation",
+            "xesam:artist": ["CatsChannel"],
+        }))
+        self.assertFalse(is_music_source("firefox", {"xesam:url": "https://api.filme.example/watch/abc"}))
+
     def test_snapshot_preserves_false_and_zero_properties(self):
         player = MprisPlayer.__new__(MprisPlayer)
         player.proxy = _CachedProperties(
             {
-                "Metadata": GLib.Variant("a{sv}", {}),
+                "Metadata": GLib.Variant("a{sv}", {"mpris:explicit": GLib.Variant("b", True)}),
                 "PlaybackStatus": GLib.Variant("s", "Playing"),
                 "Position": GLib.Variant("x", 0),
                 "Shuffle": GLib.Variant("b", False),
@@ -55,6 +89,8 @@ class MprisResilienceTests(unittest.TestCase):
 
         snapshot = player.snapshot()
 
+        self.assertIs(snapshot["explicit"], True)
+        self.assertTrue(snapshot["is_music_source"] is False)
         self.assertEqual(snapshot["position"], 0)
         self.assertEqual(snapshot["volume"], 0.0)
         self.assertFalse(snapshot["shuffle"])

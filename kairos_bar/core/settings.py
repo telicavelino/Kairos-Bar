@@ -24,6 +24,22 @@ DEFAULTS: dict[str, Any] = {
     "kai_height": 42,
     "kai_eye_size": 16,
     "kai_eye_spacing": 10,
+    "kai_speech_enabled": True,
+    "kai_cold_mode": False,
+    "kairos_mode": "practical",
+    "kai_reaction_frequency": "balanced",
+    "kai_message_frequency": "balanced",
+    "kai_work_mode": "balanced",
+    "kai_animation_intensity": 100,
+    "kai_system_reactions_enabled": True,
+    "kai_battery_reactions_enabled": True,
+    "kai_weather_reactions_enabled": True,
+    "kai_cursor_play_enabled": True,
+    "kai_safe_browsing_enabled": False,
+    "kai_safe_browsing_action": "tab",
+    "kai_seen_apps": [],
+    "kai_last_boot_id": "",
+    "welcome_completed": False,
     "kai_output_dir": "",
     "icon_size": 20,
     "media_control_size": 14,
@@ -47,6 +63,13 @@ DEFAULTS: dict[str, Any] = {
     ],
     "background_color": "#000000",
     "background_color_customized": False,
+    "blur_my_shell_enabled": True,
+    "blur_style": "blur",
+    "blur_radius": 30,
+    "blur_brightness": 85,
+    "blur_my_shell_opacity": 86,
+    # 0 preserves the theme's current look; 100 makes window backgrounds opaque.
+    "window_background_opacity": 0,
     "selected_color": "#FFFFFF",
     "color_history": [],
     "favorite_colors": [],
@@ -60,7 +83,10 @@ DEFAULTS: dict[str, Any] = {
     "productivity_items": [],
     "notified_reminders": [],
     "flow_profiles": [],
+    "flow_custom_modules": [],
     "active_flow_profile": "",
+    "kai_sleep_start": "22:00",
+    "kai_sleep_end": "06:00",
     "flow_context_suggestions": False,
     "flow_last_suggested": "",
     "holy_touch_enabled": False,
@@ -93,6 +119,7 @@ class Settings:
         self.path = path or settings_file()
         self.values = deepcopy(DEFAULTS)
         self._lock = threading.RLock()
+        self._dirty = False
         self._recovery_backup_ok = True
         self.load()
 
@@ -122,9 +149,10 @@ class Settings:
                 if isinstance(modules, list):
                     while "calendar" in modules:
                         modules.remove("calendar")
-                    for module in ("color_picker", "timer", "reminders"):
+                    for module in ("color_picker", "timer", "reminders", "bible", "notes"):
                         if module not in modules:
                             modules.append(module)
+                            needs_save = True
                     if "kairos_flow" not in modules:
                         modules.append("kairos_flow")
                     if not stored.get("holy_touch_visibility_migrated", False):
@@ -171,6 +199,28 @@ class Settings:
                 and value.get("segment", "timer") in {"timer", "focus", "break"}
                 and value.get("status", "idle") in {"idle", "running", "paused", "finished"}
             )
+        if key == "kairos_mode":
+            return value in {"performance", "practical", "potato"}
+        if key == "blur_style":
+            return value in {"blur", "liquid_glass"}
+        if key == "blur_radius":
+            return isinstance(value, int) and not isinstance(value, bool) and 4 <= value <= 80
+        if key == "blur_brightness":
+            return isinstance(value, int) and not isinstance(value, bool) and 20 <= value <= 100
+        if key == "blur_my_shell_opacity":
+            return isinstance(value, int) and not isinstance(value, bool) and 10 <= value <= 100
+        if key == "window_background_opacity":
+            return isinstance(value, int) and not isinstance(value, bool) and 0 <= value <= 100
+        if key == "kai_reaction_frequency":
+            return value in {"low", "balanced", "high"}
+        if key == "kai_message_frequency":
+            return value in {"off", "low", "balanced", "high"}
+        if key == "kai_work_mode":
+            return value in {"discreet", "balanced", "interactive"}
+        if key == "kai_safe_browsing_action":
+            return value in {"tab", "window"}
+        if key == "kai_animation_intensity":
+            return isinstance(value, int) and not isinstance(value, bool) and 25 <= value <= 150
         if isinstance(default, bool):
             return isinstance(value, bool)
         if isinstance(default, int):
@@ -180,7 +230,7 @@ class Settings:
         if isinstance(default, list):
             if not isinstance(value, list) or len(value) > 10000:
                 return False
-            if key in {"clipboard_history", "productivity_items", "flow_profiles", "holy_touch_verse_favorites", "holy_touch_pending_verse_notifications", "holy_touch_snoozes", "holy_touch_verse_slots", "holy_touch_walk_slots"}:
+            if key in {"clipboard_history", "productivity_items", "flow_profiles", "flow_custom_modules", "holy_touch_verse_favorites", "holy_touch_pending_verse_notifications", "holy_touch_snoozes", "holy_touch_verse_slots", "holy_touch_walk_slots"}:
                 return all(isinstance(item, dict) for item in value)
             # Some legacy Bible/activity ledgers intentionally preserve
             # unparsed records; do not discard user data during migration.
@@ -213,16 +263,27 @@ class Settings:
         with self._lock:
             return self.values.get(key, default)
 
-    def set(self, key: str, value: Any) -> None:
+    def set(self, key: str, value: Any, *, persist: bool = True) -> None:
+        """Store a value; defer disk writes for rapidly changing controls."""
         with self._lock:
             if key in DEFAULTS and not self._valid_value(key, value):
                 LOGGER.warning("Refusing invalid setting value for %s", key)
                 return
             self.values[key] = value
-            self.save()
+            if persist:
+                self.save()
+            else:
+                self._dirty = True
+
+    def flush(self) -> None:
+        """Persist pending deferred changes, if any."""
+        with self._lock:
+            if self._dirty:
+                self.save()
 
     def save(self) -> None:
         with self._lock:
+            self._dirty = False
             try:
                 if not self._recovery_backup_ok:
                     LOGGER.error("Refusing to overwrite settings because the corrupt original was not preserved")
@@ -256,4 +317,5 @@ class Settings:
                         pass
                     raise
             except OSError as error:
+                self._dirty = True
                 LOGGER.error("Could not save settings at %s: %s", self.path, error)

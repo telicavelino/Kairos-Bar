@@ -101,6 +101,12 @@ class KaiPersonalityTests(unittest.TestCase):
         self.assertEqual(weekly.expression, "melancholic")
         self.assertIsNone(self.personality.check_daily_absence())
 
+    def test_bible_popover_surprise_uses_last_opened_date_not_last_read_date(self):
+        self.memory.update(bible_last_opened_date=(self.now.date() - timedelta(days=1)).isoformat())
+        self.assertEqual(self.personality.bible_open_absence_days(), 1)
+        self.memory.update(bible_last_opened_date=self.now.date().isoformat())
+        self.assertEqual(self.personality.bible_open_absence_days(), 0)
+
     def test_open_count_persists_without_claiming_reading_or_emitting_milestones(self):
         self.assertEqual(self.personality.on_bible_opened(), ())
         for _ in range(9):
@@ -290,25 +296,26 @@ class KaiPersonalityTests(unittest.TestCase):
 
 
 class KaiPettingTrackerTests(unittest.TestCase):
-    def test_stationary_hover_and_click_like_short_pass_are_not_petting(self):
+    def test_unconfirmed_hover_or_brief_pass_is_not_counted_as_petting(self):
         tracker = KaiPettingTracker()
         tracker.enter(2, 2, now=10.0)
-        self.assertIsNone(tracker.tick(now=10.3))
-        self.assertIsNone(tracker.tick(now=12.1))
+        self.assertIsNone(tracker.tick(now=10.9))
+        self.assertFalse(tracker.leave())
         self.assertFalse(tracker.active)
 
         tracker.enter(2, 2, now=20.0)
         tracker.move(30, 2, 60)
-        self.assertIsNone(tracker.tick(now=20.1))
+        self.assertIsNone(tracker.tick(now=20.49))
         self.assertFalse(tracker.leave())
 
-    def test_intentional_strokes_confirm_then_reach_short_and_prolonged_stages(self):
+    def test_intentional_strokes_wait_half_second_before_confirmation(self):
         tracker = KaiPettingTracker()
         tracker.enter(2, 2, now=10.0)
         tracker.move(16, 2, 32)
-        self.assertEqual(tracker.tick(now=10.25), "confirmed")
+        self.assertIsNone(tracker.tick(now=10.49))
+        self.assertEqual(tracker.tick(now=10.5), "confirmed")
         self.assertAlmostEqual(tracker.direction, 0.0, delta=1.0)
-        self.assertEqual(tracker.tick(now=11.25), "short")
+        self.assertEqual(tracker.tick(now=11.21), "short")
         self.assertEqual(tracker.tick(now=14.1), "prolonged")
         self.assertIsNone(tracker.tick(now=15.0))
         self.assertTrue(tracker.leave())
@@ -317,11 +324,11 @@ class KaiPettingTrackerTests(unittest.TestCase):
         tracker = KaiPettingTracker()
         tracker.enter(0, 0, now=1.0)
         tracker.move(12, 0, 24)
-        self.assertEqual(tracker.tick(now=1.3), "confirmed")
+        self.assertEqual(tracker.tick(now=2.0), "confirmed")
         tracker.leave()
         tracker.enter(0, 0, now=3.0)
         tracker.move(12, 0, 24)
-        self.assertEqual(tracker.tick(now=3.3), "repeated")
+        self.assertEqual(tracker.tick(now=4.0), "repeated")
 
 
 if __name__ == "__main__":

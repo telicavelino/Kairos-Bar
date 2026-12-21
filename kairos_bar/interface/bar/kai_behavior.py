@@ -13,8 +13,6 @@ from typing import Callable
 
 
 MOTOR_EXPRESSIONS: dict[str, str] = {
-    "STARTLE": "surprised",
-    "WATCH": "attentive",
     "CHEER": "happy",
     "SETTLE": "calm",
     "DROWSE": "sleepy",
@@ -22,10 +20,10 @@ MOTOR_EXPRESSIONS: dict[str, str] = {
     "SAD": "melancholic",
 }
 
-# These are decision/body outputs in the original motor table. Kai has no
-# equivalent physical actions, so they must never be translated into motion.
+# Transient reaction cues and non-visual decision/body outputs are not moods.
+# Their animations are owned by the interaction/event layer, not the mood mapper.
 NON_VISUAL_MOTORS = frozenset(
-    {"SENTAR", "FUGIR", "CARTAZ", "CANTO", "TRAVESSURA", "PAPEL", "ACEITAR"}
+    {"STARTLE", "WATCH", "SENTAR", "FUGIR", "CARTAZ", "CANTO", "TRAVESSURA", "PAPEL", "ACEITAR"}
 )
 
 

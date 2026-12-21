@@ -1,3 +1,13 @@
+kairos-bar (1.7.0~beta4-1) noble; urgency=medium
+
+  * Start WATCH and floating immediately on pointer enter; end petting only on pointer leave.
+  * Defer all petting dialogue until the pointer leaves Kai.
+  * Improve hit-eye closure visibility across narrow facial expressions.
+  * Include the Kai speech mute preference in the installed Preferences UI.
+  * Add regression coverage for hover-based petting lifecycle.
+
+ -- Avelino Cuenhe Télica <eulinoficial@gmail.com>  Sun, 13 Dec 2026 12:30:00 +0100
+
 kairos-bar (1.7.0~beta3-1) noble; urgency=medium
 
   * Fix MPRIS album artwork loading for public DNS hostnames.

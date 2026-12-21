@@ -19,6 +19,7 @@ from kairos_bar.core.holy_touch import (
     toggle_favorite,
     valid_time,
 )
+from kairos_bar.core.motion import configure_stack, popdown_popover, popup_popover
 
 
 def _label(text: str, css: str | None = None) -> Gtk.Label:
@@ -112,7 +113,7 @@ def _open_local_chapter(
     key_ctrl.connect(
         "key-pressed",
         lambda _c, keyval, _kc, _st: (
-            popover.popdown() or True if keyval == Gdk.KEY_Escape else False
+            (popdown_popover(popover), True)[1] if keyval == Gdk.KEY_Escape else False
         ),
     )
     popover.add_controller(key_ctrl)
@@ -133,7 +134,7 @@ def _open_local_chapter(
         box.add_css_class("popover-content")
         box.append(_label(f"Não foi possível abrir o capítulo: {error}"))
         popover.set_child(box)
-        popover.popup()
+        popup_popover(popover)
         return
 
     content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
@@ -171,7 +172,7 @@ def _open_local_chapter(
     scroll.set_max_content_height(320)
     scroll.set_child(content)
     popover.set_child(scroll)
-    popover.popup()
+    popup_popover(popover)
 
 
 def build_holy_touch(settings, on_bible_read=None) -> Gtk.Widget:
@@ -263,7 +264,7 @@ def build_holy_touch(settings, on_bible_read=None) -> Gtk.Widget:
 
     stack = Gtk.Stack()
     stack.set_transition_type(Gtk.StackTransitionType.SLIDE_LEFT_RIGHT)
-    stack.set_transition_duration(180)
+    configure_stack(stack)
     stack.set_hhomogeneous(True)
     stack.set_vhomogeneous(False)
 

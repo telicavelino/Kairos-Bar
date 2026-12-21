@@ -11,6 +11,7 @@ gi.require_version("Gdk", "4.0")
 from gi.repository import Gio, Gdk, GLib, Gtk
 
 from kairos_bar.core.settings import Settings
+from kairos_bar.core.browser_content import BrowserContentMonitor
 from kairos_bar.core.kai_personality import KaiPersonality
 from kairos_bar.core.resources import find_resource, icon_theme_path
 from kairos_bar.interface.bar.window import KairosBarWindow
@@ -35,6 +36,13 @@ class KairosApplication(Gtk.Application):
         self._flow_context_poll_source_id = 0
         self._holy_touch_dispatch_sources: set[int] = set()
         self._mpris_listener_id = 0
+        self._browser_content_monitor = BrowserContentMonitor()
+        self._browser_content_source_id = 0
+        self._last_weather_signature = ""
+        self._last_personality_msg_at = 0.0
+        self._handled_safe_browsing_events: list[str] = []
+        self._system_context_monitor = None
+        self._inappropriate_sources = {"music": False, "browser": False}
         switch_action = Gio.SimpleAction.new(
             "switch-flow-profile", GLib.VariantType.new("s")
         )
@@ -70,6 +78,7 @@ class KairosApplication(Gtk.Application):
         window = KairosBarWindow(self, self.settings)
         self._window = window
         window.kai.set_personality_event_handler(self._on_kai_personality_event)
+        window.kai.apply_personality_settings(self.settings)
         manager = window.window_manager
         if manager.supports_x11():
             window.realize()
@@ -113,6 +122,9 @@ class KairosApplication(Gtk.Application):
             self._mpris_listener_id = window.media_player.add_listener(
                 self._on_mpris_snapshot
             )
+        self._browser_content_source_id = GLib.timeout_add_seconds(
+            1, self._poll_browser_content
+        )
         return_message = self.kai_personality.on_application_started()
         if return_message is not None:
             self._queue_kai_message(return_message)
@@ -144,6 +156,27 @@ class KairosApplication(Gtk.Application):
             self.settings, self._queue_holy_touch_notification
         )
         self._holy_touch_scheduler.start()
+
+        from kairos_bar.core.system_context import KaiSystemContextMonitor
+
+        self._system_context_monitor = KaiSystemContextMonitor(
+            self.settings,
+            on_boot_welcome=lambda: window.kai.react_system_event("boot_welcome"),
+            on_low_battery=lambda: window.kai.react_system_event("low_battery"),
+            on_power_restored=lambda: window.kai.react_system_event("power_restored"),
+            on_power_connected=lambda: window.kai.react_system_event("power_connected"),
+            on_power_disconnected=lambda: window.kai.react_system_event("power_disconnected"),
+            on_network_lost=lambda: window.kai.react_system_event("network_lost"),
+            on_network_restored=lambda: window.kai.react_system_event("network_restored"),
+            on_new_app=lambda app_name: window.kai.react_system_event("new_app", app_name),
+            on_rare_reaction=lambda: window.kai.react_system_event("rare"),
+        )
+        self._system_context_monitor.start()
+
+        if not self.settings.get("welcome_completed", False):
+            from kairos_bar.interface.welcome_window import show_welcome_window
+
+            GLib.idle_add(lambda: (show_welcome_window(self, self.settings), False)[1])
 
     def _on_platform_capabilities_detected(self, capabilities) -> None:
         if self._shutdown_started:
@@ -462,22 +495,102 @@ class KairosApplication(Gtk.Application):
         return response
 
     def _on_mpris_snapshot(self, snapshot: dict) -> None:
+        if self._window is not None:
+            confirmed_explicit_music = (
+                snapshot.get("available") is True
+                and snapshot.get("is_music_source") is True
+                and snapshot.get("status") == "Playing"
+                and snapshot.get("explicit") is True
+            )
+            self._inappropriate_sources["music"] = confirmed_explicit_music
+            self._sync_inappropriate_content_state()
         message = self.kai_personality.on_media_snapshot(snapshot)
         if message is not None:
+            if self._window is not None and message.source == "music_mpris":
+                self._window.kai.trigger_watch()
             self._queue_kai_message(message)
 
+    def _poll_browser_content(self) -> bool:
+        if self._shutdown_started:
+            self._browser_content_source_id = 0
+            return GLib.SOURCE_REMOVE
+        snapshot = self._browser_content_monitor.snapshot()
+        self._inappropriate_sources["browser"] = snapshot["active"]
+        self._sync_inappropriate_content_state()
+        weather_cond = str(snapshot.get("weather_condition", ""))
+        weather_ts = str(snapshot.get("weather_timestamp", ""))
+        sig = f"{weather_cond}:{weather_ts}" if weather_cond else ""
+        if sig and sig != self._last_weather_signature and self._window is not None:
+            self._last_weather_signature = sig
+            self._window.kai.react_weather(weather_cond)
+
+        event_id = str(snapshot.get("event_id", ""))
+        if (
+            self.settings.get("kai_safe_browsing_enabled", False)
+            and snapshot.get("confidence") == "high"
+            and event_id
+            and event_id not in self._handled_safe_browsing_events
+            and self._window is not None
+        ):
+            action = str(self.settings.get("kai_safe_browsing_action", "tab"))
+            if action not in {"tab", "window"}:
+                action = "tab"
+
+            def _do_close() -> None:
+                self._browser_content_monitor.send_safe_browsing_close(
+                    action=action,
+                    tab_id=snapshot.get("tab_id"),
+                    window_id=snapshot.get("window_id"),
+                    event_id=event_id,
+                    state_path=snapshot.get("state_path"),
+                )
+
+            def _do_speak() -> None:
+                from kairos_bar.core.kai_messages import KaiMessage, KaiMessageCategory
+
+                self._queue_kai_message(KaiMessage(
+                    id=f"safe-browsing:{event_id}",
+                    category=KaiMessageCategory.PERSONALITY,
+                    title="Kai",
+                    body="Sinceramente...",
+                    priority=60,
+                    duration_ms=4_500,
+                    source="safe_browsing",
+                ))
+
+            started = self._window.kai.run_safe_browsing_intervention(
+                window_bounds=snapshot.get("window_bounds"),
+                on_close_target=_do_close,
+                on_speak=_do_speak,
+            )
+            if started:
+                self._handled_safe_browsing_events.append(event_id)
+                if len(self._handled_safe_browsing_events) > 64:
+                    self._handled_safe_browsing_events = self._handled_safe_browsing_events[-64:]
+        return GLib.SOURCE_CONTINUE
+
+    def _sync_inappropriate_content_state(self) -> None:
+        if self._window is not None:
+            self._window.kai.set_inappropriate_content_active(
+                any(self._inappropriate_sources.values())
+            )
+
     def on_bible_opened(self) -> None:
-        """Record a Bible opening and its +1 satisfaction stimulus, not a reading."""
+        """Record a Bible opening; opening alone is not a reading stimulus."""
         if not self.settings.get("holy_touch_enabled", False):
             return
+        absence_days = self.kai_personality.bible_open_absence_days()
         self.kai_personality.on_bible_opened()
         if self._window is not None:
-            self._window.kai.on_bible_opened()
+            self._window.kai.on_bible_opened(startle=absence_days >= 1)
 
     def on_bible_read(self) -> None:
-        """Handle explicit local chapter navigation, not a module opening."""
+        """Handle a completed three-minute reader interval, not a module opening."""
+        if not self.settings.get("holy_touch_enabled", False):
+            return
         message = self.kai_personality.on_bible_read()
         if self._window is not None:
+            self._window.kai.on_bible_read_interval(180)
             self._window.kai.set_bible_absence_state(0)
             self._window.dismiss_kai_messages({"holy_book_absence"})
             self._window.kai.note_activity()
@@ -498,7 +611,7 @@ class KairosApplication(Gtk.Application):
             return
         if kai.animator.has_utility_priority_at_least(50):
             return
-        if kai._petting_tracker.active or kai._drop_pending:
+        if kai._drop_pending:
             return
         idle_seconds = max(0.0, time.monotonic() - kai._last_activity_at)
         history = self.kai_personality.memory.snapshot().get("music_history", {})
@@ -527,7 +640,22 @@ class KairosApplication(Gtk.Application):
         ))
 
     def _queue_kai_message(self, message) -> None:
-        """Deliver a plain message payload to GTK on its owning main thread."""
+        """Deliver messages while respecting the optional Kai speech mute and frequency."""
+        speech_sources = {
+            "spontaneous", "music_mpris", "kai_return", "petting",
+            "holy_book_absence", "holy_book_reading", "holy_book_return",
+            "manual_drag", "safe_browsing",
+        }
+        source = getattr(message, "source", "")
+        msg_freq = str(self.settings.get("kai_message_frequency", "balanced"))
+        if source in speech_sources:
+            if not self.settings.get("kai_speech_enabled", True) or msg_freq == "off":
+                return
+            now = time.monotonic()
+            min_gap = {"low": 120.0, "balanced": 15.0, "high": 4.0}.get(msg_freq, 15.0)
+            if source == "spontaneous" and (now - self._last_personality_msg_at) < min_gap:
+                return
+            self._last_personality_msg_at = now
         GLib.idle_add(self._present_kai_message, message)
 
     def _present_kai_message(self, message) -> bool:
@@ -594,11 +722,20 @@ class KairosApplication(Gtk.Application):
             except Exception:
                 LOGGER.exception("Could not stop the Holy Touch scheduler cleanly")
 
+        sys_ctx = getattr(self, "_system_context_monitor", None)
+        self._system_context_monitor = None
+        if sys_ctx is not None:
+            try:
+                sys_ctx.shutdown()
+            except Exception:
+                LOGGER.exception("Could not stop system context monitor cleanly")
+
         # Stop the worker first so no more idle notifications can be queued
         # after this source cleanup finishes.
         for source_id in (
             self._reminder_poll_source_id,
             self._flow_context_poll_source_id,
+            self._browser_content_source_id,
             *tuple(self._holy_touch_dispatch_sources),
         ):
             if source_id:
@@ -608,6 +745,7 @@ class KairosApplication(Gtk.Application):
                     LOGGER.debug("A GTK idle/timeout source was already removed")
         self._reminder_poll_source_id = 0
         self._flow_context_poll_source_id = 0
+        self._browser_content_source_id = 0
         self._holy_touch_dispatch_sources.clear()
         for cancellable in self._notification_probe_cancellables.values():
             cancellable.cancel()
