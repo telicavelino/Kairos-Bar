@@ -5,6 +5,7 @@ from __future__ import annotations
 import tempfile
 import time
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -16,6 +17,13 @@ gi.require_version("Gdk", "4.0")
 from gi.repository import Gdk, GLib, Gtk
 
 from kairos_bar.core.settings import Settings
+from kairos_bar.core import kairos_flow
+from kairos_bar.core.kairos_flow import (
+    _any_focused_window_covers_screen,
+    _any_visible_window_covers_screen,
+    _atspi_has_state,
+    _window_covers_screen,
+)
 from kairos_bar.interface.bar.kai_behavior import MOTOR_EXPRESSIONS
 from kairos_bar.interface.bar.kai import (
     EYE_SHAPES,
@@ -31,6 +39,68 @@ from kairos_bar.interface.bar.kai import (
 
 
 class KaiTests(unittest.TestCase):
+    def test_fullscreen_detection_uses_wayland_backend_in_wayland_session(self):
+        with patch.dict("os.environ", {"XDG_SESSION_TYPE": "wayland"}):
+            with patch.object(kairos_flow, "active_wayland_fullscreen", return_value=True) as detector:
+                self.assertTrue(kairos_flow.active_x11_fullscreen())
+                detector.assert_called_once_with()
+
+    def test_wayland_fullscreen_prefers_gnome_shell_bridge(self):
+        for fullscreen in (True, False):
+            with self.subTest(fullscreen=fullscreen):
+                bridge = SimpleNamespace(
+                    IsActiveWindowFullscreen=lambda timeout: fullscreen
+                )
+                session = SimpleNamespace(
+                    get_object=lambda *args, **kwargs: bridge
+                )
+                fake_dbus = SimpleNamespace(
+                    SessionBus=lambda: session,
+                    Interface=lambda obj, _interface: obj,
+                )
+                with patch.dict("sys.modules", {"dbus": fake_dbus}):
+                    self.assertIs(
+                        kairos_flow.active_wayland_fullscreen(), fullscreen
+                    )
+
+    def test_atspi_states_are_decoded_from_the_two_word_bitset(self):
+        self.assertTrue(_atspi_has_state([1 << 12, 0], 12))
+        self.assertTrue(_atspi_has_state([1 << 25, 0], 25))
+        self.assertTrue(_atspi_has_state([0, 1 << 1], 33))
+        self.assertFalse(_atspi_has_state([12, 0], 12))
+        self.assertFalse(_atspi_has_state([], 12))
+
+    def test_fullscreen_detection_uses_visible_window_not_focus_tree(self):
+        visible = (1 << 25) | (1 << 30)
+        candidates = [
+            ([visible, 0], (0, 0, 1920, 1080)),
+            ([visible, 0], (0, 0, 1920, 30)),
+            ([1 << 25, 0], (0, 0, 1920, 1080)),
+            ([1 << 30, 0], (0, 0, 1920, 1080)),
+        ]
+        self.assertTrue(_any_visible_window_covers_screen(candidates, (1920, 1080)))
+        self.assertFalse(_any_visible_window_covers_screen(candidates[1:], (1920, 1080)))
+
+    def test_fullscreen_detection_requires_window_to_cover_display(self):
+        self.assertTrue(_window_covers_screen((0, 0, 1920, 1080), (1920, 1080)))
+        self.assertTrue(_window_covers_screen((1, 1, 1918, 1078), (1920, 1080)))
+        self.assertFalse(_window_covers_screen((0, 0, 1920, 1040), (1920, 1080)))
+        self.assertFalse(_window_covers_screen((100, 0, 1920, 1080), (1920, 1080)))
+        self.assertFalse(_window_covers_screen((0, 0, 0, 0), (1920, 1080)))
+
+    def test_fullscreen_detection_checks_all_focused_windows(self):
+        candidates = [
+            (True, (0, 55, 99, 56)),
+            (True, (0, 0, 750, 572)),
+            (True, (0, 0, 1920, 1080)),
+        ]
+        self.assertTrue(
+            _any_focused_window_covers_screen(candidates, (1920, 1080))
+        )
+        self.assertFalse(
+            _any_focused_window_covers_screen(candidates[:2], (1920, 1080))
+        )
+
     def test_official_color_is_spotify_green(self):
         self.assertEqual(KAI_GREEN_HEX, "#1DB954")
         self.assertAlmostEqual(KAI_GREEN_RGB[0], 29 / 255.0)
@@ -80,6 +150,135 @@ class KaiTests(unittest.TestCase):
         KaiRenderer.draw(cairo.Context(surface), 80, 56, state)
         surface.flush()
         self.assertGreater(sum(surface.get_data()), 0)
+
+    def test_confused_expression_renders_asymmetric_questioning_eyes(self):
+        state = KaiState()
+        state.set_expression("confused")
+        state.current_shape = dict(state.target_shape)
+        surface = cairo.ImageSurface(cairo.FORMAT_ARGB32, 80, 56)
+        KaiRenderer.draw(cairo.Context(surface), 80, 56, state)
+        surface.flush()
+        data = bytes(surface.get_data())
+        stride = surface.get_stride()
+
+        def green_pixels(x0, x1):
+            total = 0
+            for y in range(8, 48):
+                for x in range(x0, x1):
+                    offset = y * stride + x * 4
+                    blue, green, red, alpha = data[offset:offset + 4]
+                    if alpha == 255 and abs(red - 29) <= 2 and abs(green - 185) <= 2 and abs(blue - 84) <= 2:
+                        total += 1
+            return total
+
+        self.assertLess(green_pixels(8, 32), green_pixels(48, 72))
+        self.assertIn("confused", EYE_SHAPES)
+
+    def test_releasing_last_temporary_reaction_restores_current_mood(self):
+        if Gdk.Display.get_default() is None:
+            self.skipTest("No active GDK display")
+        widget = KaiWidget()
+        try:
+            widget.animator.start()
+            with patch.object(widget, "_refresh_affect_visual") as refresh:
+                widget.animator.set_behavior_expression(
+                    "reaction-startle", "surprised", priority=1100, duration_ms=3000
+                )
+                widget.animator.set_behavior_expression(
+                    "reaction-watch", "attentive", priority=35, duration_ms=3000
+                )
+
+                # Releasing STARTLE must not restore mood while WATCH is active.
+                widget.animator.release_behavior_expression("reaction-startle")
+                refresh.assert_not_called()
+
+                # Once WATCH is also gone, the current affect expression is
+                # explicitly restored, rather than leaving a neutral face stuck.
+                widget.animator.release_behavior_expression("reaction-watch")
+                refresh.assert_called_once_with()
+        finally:
+            widget.shutdown()
+
+    def test_conversion_temporarily_wakes_natural_night_sleep_and_restores_it(self):
+        if Gdk.Display.get_default() is None:
+            self.skipTest("No active GDK display")
+        widget = KaiWidget()
+        try:
+            widget.set_sleep_condition("schedule", True)
+            self.assertTrue(widget.is_sleeping)
+            self.assertEqual(widget._sleep_conditions, {"schedule"})
+
+            self.assertTrue(widget.begin_conversion_wake())
+            self.assertFalse(widget.is_sleeping)
+            self.assertEqual(widget._sleep_conditions, {"schedule"})
+
+            widget.end_conversion_wake()
+            self.assertTrue(widget.is_sleeping)
+            self.assertEqual(widget._sleep_conditions, {"schedule"})
+        finally:
+            widget.shutdown()
+
+    def test_new_sleep_cause_takes_priority_during_conversion_wake(self):
+        if Gdk.Display.get_default() is None:
+            self.skipTest("No active GDK display")
+        widget = KaiWidget()
+        try:
+            widget.set_sleep_condition("schedule", True)
+            self.assertTrue(widget.begin_conversion_wake())
+            self.assertFalse(widget.is_sleeping)
+
+            widget.set_sleep_condition("fullscreen", True)
+            self.assertTrue(widget.is_sleeping)
+            widget.end_conversion_wake()
+            self.assertTrue(widget.is_sleeping)
+
+            widget.set_sleep_condition("fullscreen", False)
+            self.assertTrue(widget.is_sleeping)
+            self.assertEqual(widget._sleep_conditions, {"schedule"})
+        finally:
+            widget.shutdown()
+
+    def test_conversion_does_not_override_fullscreen_or_study_mode_sleep(self):
+        if Gdk.Display.get_default() is None:
+            self.skipTest("No active GDK display")
+        widget = KaiWidget()
+        try:
+            widget.set_sleep_condition("schedule", True)
+            widget.set_sleep_condition("fullscreen", True)
+            self.assertTrue(widget.is_sleeping)
+            self.assertFalse(widget.begin_conversion_wake())
+            self.assertTrue(widget.is_sleeping)
+            self.assertEqual(widget._sleep_conditions, {"schedule", "fullscreen"})
+        finally:
+            widget.shutdown()
+
+    def test_inappropriate_content_exposure_drives_a_staged_neural_response(self):
+        if Gdk.Display.get_default() is None:
+            self.skipTest("No active GDK display")
+        widget = KaiWidget()
+        messages = []
+        widget.set_message_handler(messages.append)
+        widget._inappropriate_content_started_at = 100.0
+        widget._inappropriate_content_session_id = "test-session"
+        try:
+            with patch("kairos_bar.interface.bar.kai.time.monotonic", return_value=280.0):
+                self.assertTrue(widget._tick_inappropriate_content())
+            self.assertEqual(len(messages), 1)
+            self.assertEqual(messages[0].body, "Tem certeza do que está fazendo?")
+            self.assertEqual(widget.neural_runtime._latest_stimuli, {"LONELY": 0.005})
+
+            with patch("kairos_bar.interface.bar.kai.time.monotonic", return_value=599.0):
+                widget._tick_inappropriate_content()
+            self.assertLess(widget.neural_runtime._latest_stimuli["LONELY"], 0.04)
+
+            with patch("kairos_bar.interface.bar.kai.time.monotonic", return_value=700.0):
+                widget._tick_inappropriate_content()
+            self.assertEqual(widget.neural_runtime._latest_stimuli, {"LONELY": 1.0})
+            self.assertTrue(widget._inappropriate_content_prompted)
+        finally:
+            widget._inappropriate_content_started_at = None
+            widget._inappropriate_content_timer_id = 0
+            widget.shutdown()
 
     def test_red_eyes_render_in_red_without_changing_the_eye_geometry(self):
         state = KaiState(red_eyes=True)
@@ -132,6 +331,104 @@ class KaiTests(unittest.TestCase):
             return count
 
         self.assertLess(green_pixels(8, 32), green_pixels(48, 72) * 0.25)
+
+    def test_hit_blink_is_visible_for_every_facial_expression(self):
+        surface_size = (80, 56)
+
+        def green_pixels(data, stride, x0, x1):
+            count = 0
+            for y in range(8, 48):
+                for x in range(x0, x1):
+                    offset = y * stride + x * 4
+                    blue, green, red, alpha = data[offset:offset + 4]
+                    if (
+                        alpha > 0
+                        and abs(red - 29) <= 3
+                        and abs(green - 185) <= 3
+                        and abs(blue - 84) <= 3
+                    ):
+                        count += 1
+            return count
+
+        for expression in EYE_SHAPES:
+            with self.subTest(expression=expression):
+                opened = KaiState()
+                opened.set_expression(expression)
+                opened.current_shape = dict(opened.target_shape)
+                closed = KaiState()
+                closed.set_expression(expression)
+                closed.current_shape = dict(closed.target_shape)
+                closed.left_blink_open = 0.08
+
+                open_surface = cairo.ImageSurface(cairo.FORMAT_ARGB32, *surface_size)
+                closed_surface = cairo.ImageSurface(cairo.FORMAT_ARGB32, *surface_size)
+                KaiRenderer.draw(cairo.Context(open_surface), *surface_size, opened)
+                KaiRenderer.draw(cairo.Context(closed_surface), *surface_size, closed)
+                open_surface.flush()
+                closed_surface.flush()
+
+                open_data = bytes(open_surface.get_data())
+                closed_data = bytes(closed_surface.get_data())
+                stride = open_surface.get_stride()
+                left_open = green_pixels(open_data, stride, 8, 32)
+                left_closed = green_pixels(closed_data, stride, 8, 32)
+                right_open = green_pixels(open_data, stride, 48, 72)
+                right_closed = green_pixels(closed_data, stride, 48, 72)
+
+                self.assertGreater(right_open, 0, 'right eye must remain visible')
+                self.assertEqual(right_closed, right_open, 'unstruck eye must not change')
+                self.assertLess(left_closed, left_open, 'struck eye must visibly close')
+
+    def test_click_press_starts_hit_blink_for_left_right_and_center(self):
+        from kairos_bar.interface.bar.kai import KaiWidget
+
+        for x, expected in ((8.0, ("left",)), (56.0, ("right",)), (32.0, ("left", "right"))):
+            calls = []
+            fake = SimpleNamespace(
+                get_width=lambda: 64,
+                animator=SimpleNamespace(
+                    blink_eyes=lambda sides, duration_ms: calls.append((sides, duration_ms))
+                ),
+                queue_draw=lambda: None,
+            )
+            KaiWidget._on_click_pressed(fake, None, 1, x, 20.0)
+            self.assertEqual(calls, [(expected, 420)])
+
+    def test_single_click_opens_synapse_chat_without_hit_reaction(self):
+        from kairos_bar.interface.bar.kai import KaiWidget
+
+        opened = []
+        fake = SimpleNamespace(
+            _manual_drag_active=False,
+            _suppress_drag_click=False,
+            _sleeping=False,
+            _last_activity_at=time.monotonic(),
+            _pointer_entered_at=0.0,
+            _idle_seconds_at_pointer_entry=0.0,
+            _emit_personality_event=lambda *args, **kwargs: None,
+            note_activity=lambda: None,
+            _chat_handler=lambda: opened.append(True),
+        )
+        KaiWidget._on_click_released(fake, None, 1, 10.0, 10.0)
+        self.assertEqual(opened, [True])
+
+    def test_hit_blink_starts_independently_of_expression_state(self):
+        for expression in EYE_SHAPES:
+            with self.subTest(expression=expression):
+                state = KaiState()
+                state.set_expression(expression)
+                animator = KaiAnimator(state, lambda: None)
+                try:
+                    self.assertFalse(animator._running)
+                    animator.blink_eyes(("left",), duration_ms=260)
+                    self.assertTrue(animator._running)
+                    self.assertIsNotNone(animator._frame_timer_id)
+                    self.assertGreater(animator._poke_blink_until["left"], time.monotonic())
+                    animator._on_frame()
+                    self.assertLess(state.left_blink_open, 1.0)
+                    self.assertEqual(state.right_blink_open, 1.0)
+                finally:
+                    animator.stop()
 
     def test_every_neural_expression_renders_inside_the_existing_cairo_surface(self):
         for expression in MOTOR_EXPRESSIONS.values():
@@ -217,6 +514,7 @@ class KaiTests(unittest.TestCase):
             self.assertEqual(settings.get("kai_height"), 42)
             self.assertEqual(settings.get("kai_eye_size"), 16)
             self.assertEqual(settings.get("kai_eye_spacing"), 10)
+            self.assertTrue(settings.get("kai_speech_enabled"))
 
     def test_responsive_scaling_preserves_eye_proportions_and_fits_bounds(self):
         cfg = KaiConfig(width=80, height=56, eye_size=24, eye_spacing=16)
@@ -242,7 +540,7 @@ class KaiTests(unittest.TestCase):
         self.assertLessEqual(min_w, 120)
         self.assertLessEqual(min_h, 30)
 
-    def test_kai_popover_requires_double_click_without_cancelling_petting(self):
+    def test_kai_single_click_opens_chat_without_cancelling_petting(self):
         if Gdk.Display.get_default() is None:
             self.skipTest("No active GDK display")
         widget = KaiWidget()
@@ -254,17 +552,188 @@ class KaiTests(unittest.TestCase):
             popover_visible = not popover_visible
             opened.append(popover_visible)
 
-        widget.popover = SimpleNamespace(open_idle=toggle_popover)
+        widget.set_chat_handler(toggle_popover)
         widget._petting_tracker.enter(10, 10)
         widget._petting_tracker.confirmed = True
         try:
             widget._on_click_released(None, 1, 10, 10)
-            self.assertEqual(opened, [])
-            self.assertTrue(widget._petting_tracker.active)
-            widget._on_click_released(None, 2, 10, 10)
             self.assertEqual(opened, [True])
             self.assertTrue(widget._petting_tracker.active)
+            self.assertTrue(widget._petting_tracker.active)
             self.assertTrue(widget._petting_tracker.confirmed)
+        finally:
+            widget.shutdown()
+
+    def test_sleep_visual_mode_has_soft_preparation_then_no_blinks(self):
+        state = KaiState()
+        animator = KaiAnimator(state, lambda: None)
+        animator.start()
+        try:
+            with patch("kairos_bar.interface.bar.kai.time.monotonic", return_value=10.0):
+                animator.set_sleep_visual_mode(True)
+            self.assertIsNone(animator._blink_timer_id)
+            self.assertIsNotNone(animator._sleep_preparation_started_at)
+            with patch("kairos_bar.interface.bar.kai.time.monotonic", return_value=10.6):
+                animator._on_frame()
+            self.assertLess(state.blink_open, 0.8)
+            animator.blink_eyes(("left",), duration_ms=420)
+            self.assertEqual(animator._poke_blink_until["left"], 0.0)
+            with patch("kairos_bar.interface.bar.kai.time.monotonic", return_value=13.0):
+                animator._on_frame()
+            self.assertIsNone(animator._sleep_preparation_started_at)
+            self.assertEqual(state.blink_open, 1.0)
+            self.assertGreater(state.vertical_offset, 0.0)
+            self.assertIsNone(animator._blink_timer_id)
+        finally:
+            animator.stop()
+
+    def test_wake_transition_opens_softly_blinks_and_settles(self):
+        state = KaiState()
+        animator = KaiAnimator(state, lambda: None)
+        animator.start()
+        try:
+            with patch("kairos_bar.interface.bar.kai.time.monotonic", return_value=10.0):
+                animator.set_sleep_visual_mode(True)
+            with patch("kairos_bar.interface.bar.kai.time.monotonic", return_value=13.0):
+                animator._on_frame()
+            self.assertGreater(state.vertical_offset, 0.0)
+
+            with patch("kairos_bar.interface.bar.kai.time.monotonic", return_value=20.0):
+                animator.set_sleep_visual_mode(False)
+            self.assertIsNotNone(animator._wake_transition_started_at)
+            self.assertLess(state.blink_open, 0.6)
+
+            with patch("kairos_bar.interface.bar.kai.time.monotonic", return_value=20.50):
+                animator._on_frame()
+            # Post-wake blink dips eyelids cleanly around t=0.50s
+            self.assertLess(state.blink_open, 0.5)
+
+            with patch("kairos_bar.interface.bar.kai.time.monotonic", return_value=21.0):
+                animator._on_frame()
+            self.assertIsNone(animator._wake_transition_started_at)
+            self.assertEqual(state.blink_open, 1.0)
+            self.assertIsNotNone(animator._blink_timer_id)
+        finally:
+            animator.stop()
+
+    def test_sleep_state_runs_sleepy_transition_then_lowers_head(self):
+        if Gdk.Display.get_default() is None:
+            self.skipTest("No active GDK display")
+        widget = KaiWidget()
+        widget.animator.start()
+        try:
+            widget.set_sleep_condition("schedule", True)
+            self.assertTrue(widget.is_sleeping)
+            self.assertTrue(widget.animator._sleep_visual_mode)
+            self.assertEqual(widget.animator._utility_visuals["sleep-state"].expression, "sleepy")
+            widget._finish_sleep_transition()
+            self.assertEqual(widget.animator._utility_visuals["sleep-state"].expression, "sleeping")
+            widget.set_sleep_condition("schedule", False)
+            self.assertFalse(widget.animator._sleep_visual_mode)
+        finally:
+            widget.shutdown()
+
+    def test_click_opens_chat_and_wakes_kai_only_while_chat_is_open_at_night(self):
+        if Gdk.Display.get_default() is None:
+            self.skipTest("No active GDK display")
+        widget = KaiWidget()
+        widget.animator.start()
+        try:
+            # The real chat popover calls set_chat_open(True) when it is mapped.
+            opened = []
+            widget.set_chat_handler(
+                lambda: (opened.append(True), widget.set_chat_open(True))
+            )
+            widget.set_sleep_condition("schedule", True)
+            self.assertTrue(widget.is_sleeping)
+
+            widget._on_click_released(None, 1, 10, 10)
+            self.assertEqual(opened, [True])
+            self.assertFalse(widget.is_sleeping)
+            self.assertEqual(widget._sleep_conditions, {"schedule"})
+
+            # Closing the chat sends Kai back to his scheduled sleep.
+            widget.set_chat_open(False)
+            self.assertTrue(widget.is_sleeping)
+            self.assertEqual(widget._sleep_conditions, {"schedule"})
+            self.assertIn("sleep-state", widget.animator._utility_visuals)
+        finally:
+            widget.shutdown()
+
+    def test_click_during_schedule_keeps_kai_asleep_if_chat_does_not_open(self):
+        if Gdk.Display.get_default() is None:
+            self.skipTest("No active GDK display")
+        widget = KaiWidget()
+        widget.animator.start()
+        try:
+            widget.set_chat_handler(lambda: None)
+            widget.set_sleep_condition("schedule", True)
+            widget._on_click_released(None, 1, 10, 10)
+            self.assertTrue(widget.is_sleeping)
+            self.assertIn("schedule", widget._sleep_conditions)
+        finally:
+            widget.shutdown()
+
+    def test_chat_open_overrides_only_the_natural_schedule(self):
+        if Gdk.Display.get_default() is None:
+            self.skipTest("No active GDK display")
+        widget = KaiWidget()
+        widget.animator.start()
+        try:
+            widget.set_sleep_condition("schedule", True)
+            widget.set_sleep_condition("fullscreen", True)
+            widget.set_chat_open(True)
+            self.assertTrue(widget.is_sleeping)
+            widget.set_chat_open(False)
+            self.assertTrue(widget.is_sleeping)
+        finally:
+            widget.shutdown()
+
+    def test_chat_stays_awake_if_schedule_starts_while_chat_is_open(self):
+        if Gdk.Display.get_default() is None:
+            self.skipTest("No active GDK display")
+        widget = KaiWidget()
+        widget.animator.start()
+        try:
+            widget.set_chat_open(True)
+            widget.set_sleep_condition("schedule", True)
+            self.assertFalse(widget.is_sleeping)
+            widget.set_chat_open(False)
+            self.assertTrue(widget.is_sleeping)
+        finally:
+            widget.shutdown()
+
+    def test_click_releases_fullscreen_then_chat_wakes_through_schedule(self):
+        if Gdk.Display.get_default() is None:
+            self.skipTest("No active GDK display")
+        widget = KaiWidget()
+        widget.animator.start()
+        try:
+            widget.set_chat_handler(lambda: widget.set_chat_open(True))
+            widget.set_sleep_condition("schedule", True)
+            widget.set_sleep_condition("fullscreen", True)
+            widget._on_click_released(None, 1, 10, 10)
+            self.assertFalse(widget.is_sleeping)
+            self.assertEqual(widget._sleep_conditions, {"schedule"})
+            widget.set_chat_open(False)
+            self.assertTrue(widget.is_sleeping)
+        finally:
+            widget.shutdown()
+
+    def test_click_wakes_kai_outside_natural_sleep_schedule(self):
+        if Gdk.Display.get_default() is None:
+            self.skipTest("No active GDK display")
+        widget = KaiWidget()
+        widget.animator.start()
+        try:
+            widget.set_sleep_condition("fullscreen", True)
+            widget.set_sleep_condition("study_mode", True)
+            self.assertTrue(widget.is_sleeping)
+            widget._on_click_released(None, 1, 10, 10)
+            self.assertFalse(widget.is_sleeping)
+            self.assertEqual(widget._sleep_conditions, set())
+            self.assertNotIn("sleep-state", widget.animator._utility_visuals)
+            self.assertNotIn("sleep-hit-watch", widget.animator._utility_visuals)
         finally:
             widget.shutdown()
 

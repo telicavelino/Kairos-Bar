@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 import time
+from urllib.parse import urlparse
 
 import gi
 
@@ -16,6 +17,130 @@ PLAYER_PATH = "/org/mpris/MediaPlayer2"
 PLAYER_INTERFACE = "org.mpris.MediaPlayer2.Player"
 PLAYLIST_INTERFACE = "org.mpris.MediaPlayer2.Playlists"
 LOGGER = logging.getLogger(__name__)
+
+# Only dedicated music players are trusted by default. General-purpose video
+# players and browsers must prove a music-service origin before artists count.
+MUSIC_PLAYER_IDS = frozenset({
+    "spotify", "spotifyd", "spotify_player", "youtube-music", "youtube_music",
+    "apple-music", "apple_music", "deezer", "tidal", "qobuz",
+    "amazon-music", "amazon_music", "soundcloud", "audiomack",
+    "boomplay", "anghami", "pandora", "lastfm", "last.fm",
+    "bandcamp", "mixcloud", "beatport", "jamendo", "jiosaavn",
+    "yandex-music", "yandex_music", "qqmusic", "netease-cloud-music",
+    "melon", "flo", "genie", "line-music", "line_music",
+    "rhythmbox", "lollypop", "strawberry", "clementine", "audacious",
+    "tauon", "amberol", "elisa", "quodlibet", "fooyin",
+})
+MUSIC_SERVICE_HOSTS = frozenset({
+    "open.spotify.com", "music.youtube.com", "music.apple.com",
+    "www.deezer.com", "deezer.com", "listen.tidal.com", "tidal.com",
+    "play.qobuz.com", "qobuz.com", "music.amazon.com",
+    "music.amazon.co.uk", "soundcloud.com", "audiomack.com",
+    "boomplay.com", "anghami.com", "pandora.com", "bandcamp.com",
+    "mixcloud.com", "beatport.com", "jamendo.com", "jiosaavn.com",
+    "music.yandex.com", "music.yandex.ru", "music.163.com",
+    "y.qq.com", "melon.com", "music.line.me",
+})
+
+def explicit_content_status(metadata: dict | None) -> bool | None:
+    """Read only explicit/clean flags actually supplied by the media provider.
+
+    None means unknown; absence of a rating must never be treated as clean.
+    """
+    if not isinstance(metadata, dict):
+        return None
+    explicit_keys = (
+        "mpris:explicit", "xesam:explicit", "explicit", "isExplicit",
+        "itunes:explicit", "content:explicit",
+    )
+    rating_keys = (
+        "mpris:contentRating", "xesam:contentRating", "contentRating",
+        "content_rating", "parentalRating",
+    )
+    positive = {"explicit", "e", "true", "1", "yes", "adult", "parental advisory"}
+    negative = {"clean", "not explicit", "false", "0", "no", "general", "none"}
+
+    def unpack(value):
+        if hasattr(value, "unpack"):
+            try:
+                return value.unpack()
+            except (TypeError, ValueError):
+                return value
+        return value
+
+    for key in explicit_keys:
+        if key not in metadata:
+            continue
+        value = unpack(metadata[key])
+        if isinstance(value, bool):
+            return value
+        if isinstance(value, (int, float)):
+            return bool(value)
+        token = str(value).strip().lower()
+        if token in positive:
+            return True
+        if token in negative:
+            return False
+
+    for key in rating_keys:
+        if key not in metadata:
+            continue
+        value = unpack(metadata[key])
+        values = value if isinstance(value, (tuple, list, set)) else (value,)
+        tokens = {str(unpack(item)).strip().lower() for item in values}
+        if tokens & positive:
+            return True
+        if tokens and tokens <= negative:
+            return False
+
+    # Some browser MPRIS bridges expose YouTube's explicit label only in the
+    # page title (for example, "Artist - Track (Explicit)"), not as a tag.
+    title = str(unpack(metadata.get("xesam:title", ""))).strip().lower()
+    artist = unpack(metadata.get("xesam:artist", []))
+    artists = artist if isinstance(artist, (tuple, list)) else (artist,)
+    has_artist = any(str(unpack(item)).strip() for item in artists)
+    if has_artist and any(marker in title for marker in ("(explicit)", "[explicit]", " - explicit")):
+        return True
+    return None
+
+
+def is_music_source(player_id: str, metadata: dict | None = None) -> bool:
+    """Return true for trusted music apps/sites or a clearly attributed YouTube music track."""
+    normalized = str(player_id or "").strip().lower()
+    if normalized in MUSIC_PLAYER_IDS:
+        return True
+    metadata = metadata if isinstance(metadata, dict) else {}
+    raw_urls = [metadata.get(key, "") for key in ("xesam:url", "url")]
+    for raw_url in raw_urls:
+        if not isinstance(raw_url, str) or not raw_url.strip():
+            continue
+        try:
+            parsed = urlparse(raw_url.strip())
+            host = (parsed.hostname or "").lower().removeprefix("www.")
+        except ValueError:
+            continue
+        if host in MUSIC_SERVICE_HOSTS or any(host.endswith("." + domain) for domain in MUSIC_SERVICE_HOSTS):
+            return True
+        # General YouTube is not blanket-allowed. Require a real watch URL,
+        # a title, and a non-empty artist attribution from the media bridge.
+        if host in {"youtube.com", "m.youtube.com", "youtu.be"}:
+            title = str(metadata.get("xesam:title", "")).strip().lower()
+            artist = metadata.get("xesam:artist", [])
+            artists = artist if isinstance(artist, (tuple, list)) else (artist,)
+            if (
+                (parsed.path == "/watch" and bool(parsed.query))
+                or (host == "youtu.be" and bool(parsed.path.strip("/")))
+            ):
+                normalized_artists = [
+                    str(value).strip().lower().removesuffix("vevo").strip()
+                    for value in artists
+                ]
+                if title and any(
+                    artist_name and artist_name in title
+                    for artist_name in normalized_artists
+                ):
+                    return True
+    return False
 
 
 class MprisPlayer:
@@ -361,9 +486,12 @@ class MprisPlayer:
         else:
             artist_list = [str(value) for value in artists if str(value)]
             artist = ", ".join(artist_list)
+        player_id = self.name.removeprefix(MPRIS_PREFIX)
         return {
             "available": True,
-            "player": self.name.removeprefix(MPRIS_PREFIX),
+            "player": player_id,
+            "is_music_source": is_music_source(player_id, metadata),
+            "explicit": explicit_content_status(metadata),
             "playlist": playlist_name,
             "title": str(metadata.get("xesam:title", "")),
             "artist": artist,

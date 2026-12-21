@@ -75,7 +75,7 @@ def build(target: str) -> Path:
         shutil.copyfile(ROOT / "debian" / "kairos-bar", launcher)
         launcher.chmod(0o755)
 
-        shutil.copyfile(ROOT / "data" / "app.kairos.bar.desktop", applications / "app.kairos.bar.desktop")
+        shutil.copyfile(ROOT / "data" / "app.kairos.bar.synapse.desktop", applications / "app.kairos.bar.synapse.desktop")
         shutil.copyfile(ROOT / "data" / "kairos-bar-autostart.desktop", autostart / "kairos-bar.desktop")
         icon_source_root = ROOT / "assets" / "hicolor"
         for icon_size in ("16x16", "24x24", "32x32", "48x48", "64x64", "128x128", "256x256", "512x512"):

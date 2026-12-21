@@ -1,6 +1,6 @@
 [Desktop Entry]
 Type=Application
-Name=Kairos Bar
+Name=Kairos Bar Synapse
 Comment=Iniciar a barra de produtividade ao entrar na sessão
 Exec=kairos-bar
 TryExec=kairos-bar

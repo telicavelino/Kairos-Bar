@@ -114,6 +114,7 @@ def _empty_memory() -> dict:
     return {
         "version": PERSONALITY_VERSION,
         "bible_last_opened_date": "",
+        "bible_last_opened_at": 0.0,
         "bible_last_read_date": "",
         "bible_last_read_at": 0.0,
         "bible_read_count": 0,
@@ -209,7 +210,7 @@ class KaiPersonalityMemory:
             defaults["petting_seen_event_ids"] = [
                 str(item) for item in defaults["petting_seen_event_ids"][-256:]
             ]
-            for key in ("app_last_seen_at", "app_last_seen_persisted_at", "spontaneous_last_at", "bible_last_read_at"):
+            for key in ("app_last_seen_at", "app_last_seen_persisted_at", "spontaneous_last_at", "bible_last_read_at", "bible_last_opened_at"):
                 try:
                     defaults[key] = max(0.0, float(defaults.get(key, 0.0)))
                 except (TypeError, ValueError):
@@ -527,6 +528,26 @@ class KaiPersonality:
                 )
         return None
 
+    def bible_open_absence_days(self) -> int:
+        """Return local calendar days since the Bible popover was last opened."""
+        if not self._holy_book_active():
+            return 0
+        data = self.memory.snapshot()
+        try:
+            last_opened_at = float(data.get("bible_last_opened_at", 0.0))
+        except (TypeError, ValueError):
+            last_opened_at = 0.0
+        if last_opened_at > 0:
+            return max(0, int((self._epoch_now() - last_opened_at) // 86_400))
+        # Backward compatibility with personality files created before the
+        # monotonic wall-clock timestamp was persisted.
+        last_text = str(data.get("bible_last_opened_date", ""))
+        try:
+            last_date = date.fromisoformat(last_text)
+        except ValueError:
+            return 0
+        return max(0, (self._today() - last_date).days)
+
     def on_bible_opened(self) -> tuple[KaiMessage, ...]:
         """Record a module opening without treating it as Bible reading."""
         if not self._holy_book_active():
@@ -538,6 +559,7 @@ class KaiPersonality:
         satisfaction_points = max(0, int(data.get("satisfaction_points", 0))) + 1
         self.memory.update(
             bible_last_opened_date=today_key,
+            bible_last_opened_at=self._epoch_now(),
             bible_open_count=open_count,
             satisfaction_points=satisfaction_points,
         )
@@ -698,17 +720,24 @@ class KaiPersonality:
     def on_media_snapshot(self, snapshot: dict) -> KaiMessage | None:
         """Persist real MPRIS track transitions and speak from local evidence."""
         snapshot = snapshot if isinstance(snapshot, dict) else {}
-        status = str(snapshot.get("status", "Stopped")) if snapshot.get("available") else "Stopped"
-        title = str(snapshot.get("title", "")).strip()
-        playlist_name = str(snapshot.get("playlist", "")).strip()
-        raw_artists = snapshot.get("artists", [])
+        # MPRIS is also used by browsers and video players. Never treat their
+        # playback status, page titles or metadata as music context unless the
+        # source is music-only.
+        music_source = bool(snapshot.get("is_music_source", False))
+        status = (
+            str(snapshot.get("status", "Stopped"))
+            if snapshot.get("available") and music_source else "Stopped"
+        )
+        title = str(snapshot.get("title", "")).strip() if music_source else ""
+        playlist_name = str(snapshot.get("playlist", "")).strip() if music_source else ""
+        raw_artists = snapshot.get("artists", []) if music_source else []
         if isinstance(raw_artists, str):
             raw_artists = [raw_artists]
         artists = list(dict.fromkeys(
             str(value).strip() for value in raw_artists
             if str(value).strip()
         )) if isinstance(raw_artists, (list, tuple)) else []
-        if not artists and str(snapshot.get("artist", "")).strip():
+        if music_source and not artists and str(snapshot.get("artist", "")).strip():
             artists = [part.strip() for part in str(snapshot["artist"]).split(",") if part.strip()]
         track_key = self._track_key(snapshot, title, artists)
         if status == "Playing" and (not title or not artists or not track_key):
@@ -1056,7 +1085,8 @@ class KaiPersonality:
 class KaiPettingTracker:
     """Recognize deliberate hover strokes without global input monitoring."""
 
-    MIN_DWELL_SECONDS = 0.24
+    # A brief but deliberate stroke is enough for Kai to accept affection.
+    MIN_DWELL_SECONDS = 0.5
     MIN_PATH_PIXELS = 9.0
     SHORT_SECONDS = 1.2
     PROLONGED_SECONDS = 4.0
@@ -1107,8 +1137,8 @@ class KaiPettingTracker:
                 )
                 self._last_confirmed_at = current
                 return "repeated" if repeated else "confirmed"
-            if elapsed >= 2.0:
-                self.active = False
+            # Do not end a hover-based petting session on a timer.
+            # Gtk pointer-leave is the single authoritative end signal.
             return None
         if elapsed >= self.PROLONGED_SECONDS and not self._prolonged_emitted:
             self._prolonged_emitted = True
@@ -1119,7 +1149,9 @@ class KaiPettingTracker:
         return None
 
     def leave(self) -> bool:
-        was_confirmed = self.confirmed
+        # Only a confirmed, deliberate stroke counts as affection. A casual
+        # pointer pass or an unfinished dwell must never trigger petting.
+        was_confirmed = self.active and self.confirmed
         self.active = False
         self.confirmed = False
         return was_confirmed

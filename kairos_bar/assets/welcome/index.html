@@ -1,0 +1,515 @@
+<!doctype html>
+<html lang="pt">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Kairos Bar — Assistente de Configuração</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+  <script src="https://unpkg.com/lucide@latest/dist/umd/lucide.min.js"></script>
+</head>
+<body>
+  <main class="desktop-stage">
+    <section class="assistant-window" aria-label="Assistente de Configuração da Kairos Bar">
+      <div class="window-chrome">
+        <span class="brand-mark"><img src="app-icon.png" alt=""><span>Kairos Bar Synapse</span></span>
+        <button type="button" class="window-close-dot" id="close-btn" title="Voltar ao início" aria-label="Voltar ao início"></button>
+      </div>
+
+      <div class="window-viewport">
+        <!-- Etapa 1: Boas-vindas -->
+        <article class="step-view active step-welcome" data-step="0" aria-labelledby="step-0-title">
+          <div class="welcome-split">
+            <div class="welcome-copy">
+              <h1 id="step-0-title" class="welcome-title">Bem-vindo</h1>
+              <p class="welcome-sub">à Kairos Bar Synapse</p>
+              <p class="welcome-desc">
+                Uma barra de trabalho para Linux que reúne utilitários rápidos, foco diário e um companheiro vivo num só lugar.
+              </p>
+              <button type="button" class="pill-cta" id="welcome-start-btn">Continuar</button>
+            </div>
+            <div class="welcome-kai" aria-hidden="true">
+              <span class="kai-eye-hero left"></span>
+              <span class="kai-eye-hero right"></span>
+            </div>
+          </div>
+        </article>
+
+        <!-- Etapa 2: Conhece o Kai -->
+        <article class="step-view" data-step="1" aria-labelledby="step-1-title">
+          <div class="step-header compact">
+            <div class="kai-demo-wrap">
+              <div class="kai-stage" id="kai-stage" aria-hidden="true">
+                <div class="kai-face" id="kai-face" data-mood="calm">
+                  <span class="kai-eye left"></span>
+                  <span class="kai-eye right"></span>
+                </div>
+              </div>
+              <div class="mood-pills" role="group" aria-label="Experimentar expressões do Kai">
+                <button type="button" class="mood-pill active" data-mood-btn="calm">Calmo</button>
+                <button type="button" class="mood-pill" data-mood-btn="happy">Observando</button>
+                <button type="button" class="mood-pill" data-mood-btn="sleepy">Sonolento</button>
+                <button type="button" class="mood-pill" data-mood-btn="surprised">Surpreso</button>
+              </div>
+            </div>
+            <h1 id="step-1-title">Conhece o Kai</h1>
+            <p class="subtitle">
+              Mais do que um adorno visual: o Kai tem um modelo emocional contínuo e reage diretamente ao que fazes na barra.
+            </p>
+          </div>
+
+          <ul class="apple-feature-list">
+            <li>
+              <span class="feature-icon" aria-hidden="true"><i data-lucide="heart"></i></span>
+              <div>
+                <strong>Personalidade, movimento e cursor</strong>
+                <p>Pisca o olho onde clicas, reage ao carinho, acompanha o cursor com curiosidade ocasional e move-se suavemente na barra.</p>
+              </div>
+            </li>
+            <li>
+              <span class="feature-icon" aria-hidden="true"><i data-lucide="battery-warning"></i></span>
+              <div>
+                <strong>Reações ao sistema e ciclo de sono</strong>
+                <p>Reage a bateria fraca (LOW BATTERY), ligação à corrente, rede e arranque; dorme à noite ou em tela cheia e acorda se pedires uma conversão.</p>
+              </div>
+            </li>
+            <li>
+              <span class="feature-icon" aria-hidden="true"><i data-lucide="sliders-horizontal"></i></span>
+              <div>
+                <strong>Kai Personality Settings e Conversor</strong>
+                <p>Ajusta frequência de reações, mensagens, modo de trabalho e intensidade nas Preferências — e arrasta ficheiros para o Kai os converter localmente.</p>
+              </div>
+            </li>
+          </ul>
+        </article>
+
+        <!-- Etapa 3: Funcionalidades -->
+        <article class="step-view" data-step="2" aria-labelledby="step-2-title">
+          <div class="step-header compact">
+            <h1 id="step-2-title">Ferramentas no teu ritmo</h1>
+            <p class="subtitle">
+              Cada módulo abre num popover rápido sobre a barra, sem janelas pesadas a interromper o teu fluxo.
+            </p>
+          </div>
+
+          <!-- Demonstração interativa do Tira-cor -->
+          <div class="picker-demo" aria-label="Demonstração do Tira-cor">
+            <div class="picker-demo-left">
+              <span class="picker-badge"><i data-lucide="pipette"></i><span>Tira-cor</span></span>
+              <p class="picker-desc">
+                Captura qualquer píxel do ecrã via portal do sistema ou ajusta no seletor para copiar em HEX, RGB, HSL e HSV, com histórico e favoritos.
+              </p>
+            </div>
+            <div class="picker-demo-right">
+              <div class="swatch-row" role="group" aria-label="Amostras de cor">
+                <button type="button" class="swatch active" data-hex="#1ED760" data-rgb="rgb(30, 215, 96)" data-hsl="hsl(141, 76%, 48%)" style="--swatch:#1ED760" aria-label="Verde Kairos"></button>
+                <button type="button" class="swatch" data-hex="#38BDF8" data-rgb="rgb(56, 189, 248)" data-hsl="hsl(199, 93%, 60%)" style="--swatch:#38BDF8" aria-label="Azul Ciano"></button>
+                <button type="button" class="swatch" data-hex="#F59E0B" data-rgb="rgb(245, 158, 11)" data-hsl="hsl(38, 92%, 50%)" style="--swatch:#F59E0B" aria-label="Âmbar"></button>
+              </div>
+              <div class="picker-readout">
+                <code id="picker-code">#1ED760 · rgb(30, 215, 96)</code>
+                <button type="button" class="copy-mini-btn" id="picker-copy-btn" aria-label="Copiar código de cor">
+                  <i data-lucide="copy"></i>
+                  <span id="picker-copy-label">Copiar</span>
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <ul class="apple-feature-list two-col">
+            <li>
+              <span class="feature-icon" aria-hidden="true"><i data-lucide="book"></i></span>
+              <div>
+                <strong>Holy Touch e Bíblia</strong>
+                <p>Leitor bíblico offline com lembretes diários. Ler regularmente alegra o Kai; 10 dias ausente deixam-lhe os olhos vermelhos.</p>
+              </div>
+            </li>
+            <li>
+              <span class="feature-icon" aria-hidden="true"><i data-lucide="flower"></i></span>
+              <div>
+                <strong>Kairos Flow</strong>
+                <p>Perfis (Developer, Study, Creative, Gaming) que adaptam automaticamente os módulos visíveis na barra.</p>
+              </div>
+            </li>
+            <li>
+              <span class="feature-icon" aria-hidden="true"><i data-lucide="music"></i></span>
+              <div>
+                <strong>Media Player MPRIS</strong>
+                <p>Mostra capa, faixa e controlos de reprodução diretamente na barra, com popover para navegar na música.</p>
+              </div>
+            </li>
+            <li>
+              <span class="feature-icon" aria-hidden="true"><i data-lucide="clipboard"></i></span>
+              <div>
+                <strong>Notas, Clipboard e Utilitários</strong>
+                <p>Histórico de área de transferência fixável, notas locais, temporizador, lembretes e conversores.</p>
+              </div>
+            </li>
+          </ul>
+        </article>
+
+        <!-- Etapa 4: Extensões -->
+        <article class="step-view" data-step="3" aria-labelledby="step-3-title">
+          <div class="step-header compact">
+            <h1 id="step-3-title">Extensões opcionais</h1>
+            <p class="subtitle">
+              Integrações dedicadas que ampliam a aparência no GNOME Shell e a ligação do Kai com o navegador.
+            </p>
+          </div>
+
+          <div class="grouped-list extension-download-list" role="list">
+            <div class="grouped-row extension-download-row" role="listitem" data-download-url="https://raw.githubusercontent.com/telicavelino/Kairos-Bar/main/gnome-shell-extension/releases/kairos-blur@kairos-bar.shell-extension.zip">
+              <span class="row-icon" aria-hidden="true"><i data-lucide="layers"></i></span>
+              <div class="row-body">
+                <div class="row-title">Kairos Blur</div>
+                <div class="row-desc">Efeitos Blur e Liquid Glass para a edição principal do Kairos Bar · GNOME 46.</div>
+              </div>
+              <a class="extension-download" href="https://raw.githubusercontent.com/telicavelino/Kairos-Bar/main/gnome-shell-extension/releases/kairos-blur@kairos-bar.shell-extension.zip" aria-label="Descarregar Kairos Blur">Descarregar <i data-lucide="download"></i></a>
+            </div>
+            <div class="grouped-row extension-download-row" role="listitem" data-download-url="https://raw.githubusercontent.com/telicavelino/Kairos-Bar/main/gnome-shell-extension/releases/kairos-blur-synapse@kairos-bar.shell-extension.zip">
+              <span class="row-icon" aria-hidden="true"><i data-lucide="sparkles"></i></span>
+              <div class="row-body">
+                <div class="row-title">Kairos Blur — Synapse</div>
+                <div class="row-desc">Efeitos Blur e Liquid Glass dedicados à edição Synapse · GNOME 46.</div>
+              </div>
+              <a class="extension-download" href="https://raw.githubusercontent.com/telicavelino/Kairos-Bar/main/gnome-shell-extension/releases/kairos-blur-synapse@kairos-bar.shell-extension.zip" aria-label="Descarregar Kairos Blur Synapse">Descarregar <i data-lucide="download"></i></a>
+            </div>
+            <div class="grouped-row extension-download-row" role="listitem" data-download-url="https://raw.githubusercontent.com/telicavelino/Kairos-Bar/main/gnome-shell-extension/releases/kairos-fullscreen@kairos-bar.shell-extension.zip">
+              <span class="row-icon" aria-hidden="true"><i data-lucide="maximize"></i></span>
+              <div class="row-body">
+                <div class="row-title">Kairos Fullscreen Bridge</div>
+                <div class="row-desc">Liga o estado de ecrã inteiro do GNOME Shell ao Kairos Bar · GNOME 46.</div>
+              </div>
+              <a class="extension-download" href="https://raw.githubusercontent.com/telicavelino/Kairos-Bar/main/gnome-shell-extension/releases/kairos-fullscreen@kairos-bar.shell-extension.zip" aria-label="Descarregar Kairos Fullscreen Bridge">Descarregar <i data-lucide="download"></i></a>
+            </div>
+            <div class="grouped-row extension-download-row" role="listitem" data-download-url="https://raw.githubusercontent.com/telicavelino/Kairos-Bar/main/browser-extension/releases/0.2.0/kairos-bar-browser-context-chromium-v0.2.0.zip">
+              <span class="row-icon" aria-hidden="true"><i data-lucide="app-window"></i></span>
+              <div class="row-body">
+                <div class="row-title">Kairos Bar Browser Context — Chromium</div>
+                <div class="row-desc">Pacote para Chrome, Edge, Brave e outros navegadores Chromium · v0.2.0.</div>
+              </div>
+              <a class="extension-download" href="https://raw.githubusercontent.com/telicavelino/Kairos-Bar/main/browser-extension/releases/0.2.0/kairos-bar-browser-context-chromium-v0.2.0.zip" aria-label="Descarregar extensão Chromium">Descarregar <i data-lucide="download"></i></a>
+            </div>
+            <div class="grouped-row extension-download-row" role="listitem" data-download-url="https://raw.githubusercontent.com/telicavelino/Kairos-Bar/main/browser-extension/releases/0.2.0/kairos-bar-browser-context-firefox-v0.2.0.zip">
+              <span class="row-icon" aria-hidden="true"><i data-lucide="globe"></i></span>
+              <div class="row-body">
+                <div class="row-title">Kairos Bar Browser Context — Firefox</div>
+                <div class="row-desc">Pacote para Firefox e navegadores compatíveis, incluindo Zen · v0.2.0.</div>
+              </div>
+              <a class="extension-download" href="https://raw.githubusercontent.com/telicavelino/Kairos-Bar/main/browser-extension/releases/0.2.0/kairos-bar-browser-context-firefox-v0.2.0.zip" aria-label="Descarregar extensão Firefox">Descarregar <i data-lucide="download"></i></a>
+            </div>
+          </div>
+        </article>
+
+        <!-- Etapa 5: Escolha o modo de funcionamento -->
+        <article class="step-view" data-step="4" aria-labelledby="step-4-title">
+          <div class="step-header compact mode-header">
+            <div class="privacy-emblem" aria-hidden="true"><i data-lucide="gauge"></i></div>
+            <h1 id="step-4-title">Escolhe o teu ritmo</h1>
+            <p class="subtitle">
+              Decide como a Kairos Bar deve equilibrar aparência, personalidade do Kai e desempenho. Podes mudar esta escolha mais tarde nas Preferências.
+            </p>
+          </div>
+
+          <div class="mode-options" role="group" aria-label="Modo de funcionamento da Kairos Bar">
+            <button type="button" class="mode-option" data-kairos-mode="performance" aria-pressed="false">
+              <span class="mode-option-icon"><i data-lucide="zap"></i></span>
+              <span class="mode-option-copy">
+                <strong>Desempenho</strong>
+                <span>Sem blur. Kai normal, com personalidade e reações ativas.</span>
+              </span>
+              <span class="mode-option-check"><i data-lucide="check"></i></span>
+            </button>
+            <button type="button" class="mode-option" data-kairos-mode="practical" aria-pressed="false">
+              <span class="mode-option-icon"><i data-lucide="sliders-horizontal"></i></span>
+              <span class="mode-option-copy">
+                <strong>Prático</strong>
+                <span>Visual completo com Kairos Blur e Kai normal.</span>
+              </span>
+              <span class="mode-option-check"><i data-lucide="check"></i></span>
+            </button>
+          </div>
+          <p class="mode-selection-note" id="mode-selection-note" aria-live="polite">Seleciona um modo para aplicar as definições.</p>
+        </article>
+
+        <!-- Etapa 6: Privacidade -->
+        <article class="step-view" data-step="5" aria-labelledby="step-5-title">
+          <div class="step-header compact">
+            <div class="privacy-emblem" aria-hidden="true"><i data-lucide="shield-check"></i></div>
+            <h1 id="step-5-title">Privacidade e controlo</h1>
+            <p class="subtitle">
+              Antes de ativares qualquer extensão, deves conhecer exatamente as permissões utilizadas e onde os dados são processados.
+            </p>
+          </div>
+
+          <ul class="apple-feature-list privacy-list">
+            <li>
+              <span class="feature-icon" aria-hidden="true"><i data-lucide="lock"></i></span>
+              <div>
+                <strong>Processamento local nos módulos e no navegador</strong>
+                <p>Notas, clipboard, leitura bíblica, histórico de cores, conversões de ficheiros e a classificação da extensão de navegador operam localmente no teu computador.</p>
+              </div>
+            </li>
+            <li>
+              <span class="feature-icon" aria-hidden="true"><i data-lucide="eye"></i></span>
+              <div>
+                <strong>Permissões claras por componente</strong>
+                <p>O Tira-cor usa o portal do ambiente de trabalho apenas quando clicas para capturar; o Kairos Blur comunica por D-Bus local com a sessão GNOME.</p>
+              </div>
+            </li>
+            <li>
+              <span class="feature-icon" aria-hidden="true"><i data-lucide="cog"></i></span>
+              <div>
+                <strong>Decisão reversível a qualquer momento</strong>
+                <p>Podes desativar o desfoque, o Holy Touch, as falas do Kai ou remover extensões sem comprometer o funcionamento da barra.</p>
+              </div>
+            </li>
+          </ul>
+
+          <p class="completion-note" id="completion-note" hidden>
+            Apresentação concluída. A Kairos Bar está pronta para o teu dia a dia.
+          </p>
+        </article>
+      </div>
+
+      <footer class="assistant-footer" id="assistant-footer">
+        <div class="footer-left">
+          <button type="button" class="link-btn" id="skip-btn">Saltar apresentação</button>
+        </div>
+
+        <div class="progress-dots" role="tablist" aria-label="Progresso da configuração">
+          <button type="button" class="dot active" data-dot="0" aria-label="Etapa 1: Boas-vindas" aria-selected="true"></button>
+          <button type="button" class="dot" data-dot="1" aria-label="Etapa 2: Conhece o Kai" aria-selected="false"></button>
+          <button type="button" class="dot" data-dot="2" aria-label="Etapa 3: Funcionalidades" aria-selected="false"></button>
+          <button type="button" class="dot" data-dot="3" aria-label="Etapa 4: Extensões" aria-selected="false"></button>
+          <button type="button" class="dot" data-dot="4" aria-label="Etapa 5: Modo de funcionamento" aria-selected="false"></button>
+          <button type="button" class="dot" data-dot="5" aria-label="Etapa 6: Privacidade" aria-selected="false"></button>
+        </div>
+
+        <div class="footer-right">
+          <button type="button" class="secondary-btn" id="back-btn" hidden>
+            <i data-lucide="arrow-left"></i>
+            <span>Anterior</span>
+          </button>
+          <button type="button" class="pill-cta footer-cta" id="next-btn">
+            <span id="next-btn-label">Continuar</span>
+            <i data-lucide="arrow-right" id="next-btn-icon"></i>
+          </button>
+        </div>
+      </footer>
+    </section>
+  </main>
+
+  <script>
+    (() => {
+      if (window.webkit?.messageHandlers?.kairosWelcome || new URLSearchParams(location.search).get('embedded') === '1') {
+        document.body.classList.add('embedded');
+      }
+      if (window.lucide && typeof window.lucide.createIcons === 'function') {
+        window.lucide.createIcons({ attrs: { 'stroke-width': 1.8 } });
+      }
+
+      const total = 6;
+      let current = 0;
+      let completed = false;
+
+      const views = [...document.querySelectorAll('[data-step]')];
+      const dots = [...document.querySelectorAll('[data-dot]')];
+      const backBtn = document.getElementById('back-btn');
+      const nextBtn = document.getElementById('next-btn');
+      const nextBtnLabel = document.getElementById('next-btn-label');
+      const skipBtn = document.getElementById('skip-btn');
+      const closeBtn = document.getElementById('close-btn');
+      const welcomeStartBtn = document.getElementById('welcome-start-btn');
+      const completionNote = document.getElementById('completion-note');
+
+      function render(index) {
+        current = Math.max(0, Math.min(total - 1, index));
+        if (current < total - 1) {
+          completed = false;
+          completionNote.hidden = true;
+        }
+
+        views.forEach((view, i) => view.classList.toggle('active', i === current));
+        dots.forEach((dot, i) => {
+          dot.classList.toggle('active', i === current);
+          dot.classList.toggle('done', i < current || (completed && i === total - 1));
+          dot.setAttribute('aria-selected', String(i === current));
+        });
+
+        backBtn.hidden = current === 0;
+        nextBtn.hidden = current === 0;
+        nextBtnLabel.textContent = current === total - 1
+          ? (completed ? 'Rever' : 'Concluir')
+          : 'Continuar';
+        skipBtn.textContent = current === total - 1 ? 'Voltar ao início' : 'Saltar apresentação';
+      }
+
+      welcomeStartBtn.addEventListener('click', () => render(1));
+
+      nextBtn.addEventListener('click', () => {
+        if (current < total - 1) {
+          render(current + 1);
+          return;
+        }
+        if (!completed) {
+          completed = true;
+          completionNote.hidden = false;
+          render(total - 1);
+          try {
+            window.webkit?.messageHandlers?.kairosWelcome?.postMessage('complete');
+          } catch (_) {}
+        } else {
+          completed = false;
+          completionNote.hidden = true;
+          render(0);
+        }
+      });
+
+      backBtn.addEventListener('click', () => {
+        if (current > 0) render(current - 1);
+      });
+
+      function resetToStart() {
+        completed = false;
+        completionNote.hidden = true;
+        render(0);
+      }
+
+      skipBtn.addEventListener('click', () => {
+        if (current === total - 1) resetToStart();
+        else render(total - 1);
+      });
+
+      closeBtn.addEventListener('click', () => {
+        try {
+          window.webkit?.messageHandlers?.kairosWelcome?.postMessage('close');
+        } catch (_) {}
+        resetToStart();
+      });
+      dots.forEach((dot) => dot.addEventListener('click', () => render(Number(dot.dataset.dot))));
+
+      document.addEventListener('keydown', (e) => {
+        if (e.key === 'ArrowRight') {
+          if (current === 0) render(1);
+          else nextBtn.click();
+        } else if (e.key === 'ArrowLeft' && current > 0) {
+          backBtn.click();
+        }
+      });
+
+      // Step 2: Interactive Kai expression switcher + subtle reduced-motion-safe gaze
+      const kaiStage = document.getElementById('kai-stage');
+      const kaiFace = document.getElementById('kai-face');
+      const moodBtns = [...document.querySelectorAll('[data-mood-btn]')];
+      moodBtns.forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const mood = btn.dataset.moodBtn || 'calm';
+          kaiFace.dataset.mood = mood;
+          moodBtns.forEach((b) => b.classList.toggle('active', b === btn));
+        });
+      });
+
+      const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+      if (kaiStage && kaiFace) {
+        window.addEventListener('mousemove', (e) => {
+          if (current !== 1 || reducedMotion.matches || kaiFace.dataset.mood === 'sleepy') return;
+          const rect = kaiStage.getBoundingClientRect();
+          const dx = Math.max(-1, Math.min(1, (e.clientX - (rect.left + rect.width / 2)) / 220));
+          const dy = Math.max(-1, Math.min(1, (e.clientY - (rect.top + rect.height / 2)) / 220));
+          kaiFace.style.transform = `translate(${dx * 4}px, ${dy * 3}px)`;
+        });
+      }
+
+      // Step 3: Interactive Tira-cor swatch preview
+      const swatches = [...document.querySelectorAll('.swatch')];
+      const pickerCode = document.getElementById('picker-code');
+      const pickerCopyBtn = document.getElementById('picker-copy-btn');
+      const pickerCopyLabel = document.getElementById('picker-copy-label');
+      let currentHex = '#1ED760';
+
+      swatches.forEach((sw) => {
+        sw.addEventListener('click', () => {
+          swatches.forEach((s) => s.classList.toggle('active', s === sw));
+          currentHex = sw.dataset.hex || '#1ED760';
+          pickerCode.textContent = `${currentHex} · ${sw.dataset.rgb}`;
+        });
+      });
+
+      pickerCopyBtn.addEventListener('click', async () => {
+        try {
+          if (navigator.clipboard) await navigator.clipboard.writeText(currentHex);
+        } catch (_) {}
+        pickerCopyLabel.textContent = 'Copiado';
+        setTimeout(() => { pickerCopyLabel.textContent = 'Copiar'; }, 1200);
+      });
+
+      // Extension downloads: open the verified GitHub release URL in the system browser.
+      document.querySelectorAll('.extension-download-row[data-download-url]').forEach((row) => {
+        const openDownload = () => {
+          const url = row.dataset.downloadUrl;
+          if (!url) return;
+          if (window.webkit?.messageHandlers?.kairosWelcome) {
+            window.webkit.messageHandlers.kairosWelcome.postMessage(`download:${url}`);
+          } else {
+            window.open(url, '_blank', 'noopener,noreferrer');
+          }
+        };
+        row.addEventListener('click', (event) => {
+          if (event.target.closest('a')) return;
+          openDownload();
+        });
+        row.querySelector('.extension-download')?.addEventListener('click', (event) => {
+          event.preventDefault();
+          openDownload();
+        });
+      });
+
+      // Step 4: Blur vs Liquid Glass preview badge
+      const blurTabs = [...document.querySelectorAll('[data-blur-preview]')];
+      const blurRow = blurTabs[0]?.closest('.grouped-row');
+      blurTabs.forEach((tab) => {
+        tab.addEventListener('click', () => {
+          blurTabs.forEach((t) => t.classList.toggle('active', t === tab));
+          if (blurRow) blurRow.classList.toggle('glass-active', tab.dataset.blurPreview === 'glass');
+        });
+      });
+
+      // Step 5: Persist the selected operating mode in the native GTK host.
+      const modeButtons = [...document.querySelectorAll('[data-kairos-mode]')];
+      const modeNote = document.getElementById('mode-selection-note');
+      const modeLabels = {
+        performance: 'Desempenho aplicado: blur desligado e Kai normal.',
+        practical: 'Prático aplicado: Kairos Blur e Kai normal.',
+      };
+      const initialMode = new URLSearchParams(location.search).get('mode');
+      if (initialMode) {
+        const selectedButton = modeButtons.find((button) => button.dataset.kairosMode === initialMode);
+        if (selectedButton) {
+          selectedButton.classList.add('selected');
+          selectedButton.setAttribute('aria-pressed', 'true');
+          if (modeNote) modeNote.textContent = modeLabels[initialMode] || '';
+        }
+      }
+      modeButtons.forEach((button) => {
+        button.addEventListener('click', () => {
+          const mode = button.dataset.kairosMode;
+          modeButtons.forEach((item) => {
+            const selected = item === button;
+            item.classList.toggle('selected', selected);
+            item.setAttribute('aria-pressed', String(selected));
+          });
+          if (modeNote) modeNote.textContent = modeLabels[mode] || 'Modo selecionado.';
+          try {
+            window.webkit?.messageHandlers?.kairosWelcome?.postMessage(`mode:${mode}`);
+          } catch (_) {}
+        });
+      });
+
+      render(0);
+    })();
+  </script>
+</body>
+</html>

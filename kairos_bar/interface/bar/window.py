@@ -3,6 +3,7 @@
 from datetime import datetime
 import logging
 import re
+import time
 from urllib.parse import quote_plus
 
 import gi
@@ -12,9 +13,20 @@ gi.require_version("Gdk", "4.0")
 from gi.repository import Gdk, Gio, GLib, Gtk
 
 from kairos_bar.core.settings import Settings
+from kairos_bar.core.blur_my_shell import BlurMyShellIntegration
 from kairos_bar.core.kai_messages import KaiMessage, KaiMessageQueue
 from kairos_bar.core.clipboard import ClipboardHistory
 from kairos_bar.core.mpris import MprisPlayer
+from kairos_bar.core.motion import (
+    animate_panel_entrance,
+    attach_popover_motion,
+    configure_revealer,
+    install_popover_switch_passthrough,
+    is_popover_open,
+    popdown_popover,
+    popup_popover,
+    track_popover_autohide_close,
+)
 from kairos_bar.core.notes import NotesStore
 from kairos_bar.core.screen_color_picker import ScreenColorPicker
 from kairos_bar.core.timer import TimerService
@@ -34,8 +46,20 @@ from kairos_bar.core.window_manager import (
 )
 from kairos_bar.interface.bar.kai import KaiConfig, KaiWidget
 from kairos_bar.interface.bar.kai_dialog import KaiDialog
+from kairos_bar.interface.bar.kai_chat_window import KaiChatWindow, chat_surface_background
 from kairos_bar.interface.bar.kai_popover import KaiPopover
+from kairos_bar.interface.bar.window_opacity import (
+    Surface,
+    build_window_opacity_css,
+    clamp_percent,
+    selectors_painted_with,
+)
 from kairos_bar.interface.popover_state import track_popover_anchor_state
+
+# Sliders apply instantly but only touch the disk once the value has settled:
+# Settings.save() is an atomic write with two fsyncs (~6 ms) and a dragged slider
+# fires dozens of value-changed events per second.
+SETTINGS_FLUSH_DELAY_MS = 300
 
 MODULES = {
     "launcher": ("search-symbolic", "Pesquisa rápida"),
@@ -162,6 +186,8 @@ class KairosBarWindow(Gtk.ApplicationWindow):
             b"""
             window.kairos-main-window,
             window.kairos-main-window.background {
+                background-color: transparent;
+                background-image: none;
                 padding: 0;
                 margin: 0;
                 border: none;
@@ -194,9 +220,24 @@ class KairosBarWindow(Gtk.ApplicationWindow):
         self._movement_geometry_candidate = None
         self._movement_geometry_stable_count = 0
         self._clock_source_id = 0
+        self._fullscreen_poll_last_at = 0.0
         self._media_poll_source_id = 0
         self._work_area_poll_source_id = 0
         self._shutdown = False
+        # Initialize before importing extension preferences; startup sync may schedule a flush.
+        self._settings_flush_source = 0
+        self._blur_my_shell = BlurMyShellIntegration()
+        self._blur_my_shell_active = self._blur_my_shell.is_active()
+        # On first launch with the extension already active, import its last
+        # popover choices. If it starts later, the live app preferences win.
+        self._blur_sync_initialized = not self._blur_my_shell_active
+        self._blur_bar_enabled_in_ext = True
+        self._blur_popovers_enabled_in_ext = True
+        self._refresh_blur_extension_status()
+        self._blur_signal_sub_id = self._blur_my_shell.subscribe_config_changed(
+            self._on_blur_extension_config_changed
+        )
+        self._blur_my_shell_poll_source_id = 0
         self._media_text_css = Gtk.CssProvider()
         Gtk.StyleContext.add_provider_for_display(
             self.get_display(),
@@ -209,6 +250,15 @@ class KairosBarWindow(Gtk.ApplicationWindow):
             self._theme_css,
             Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION + 3,
         )
+        # Tiny provider holding only the window-background opacity override, so a
+        # live slider never rebuilds or reloads the whole theme.
+        self._opacity_css = Gtk.CssProvider()
+        Gtk.StyleContext.add_provider_for_display(
+            self.get_display(),
+            self._opacity_css,
+            Gtk.STYLE_PROVIDER_PRIORITY_USER + 2,
+        )
+        self._opacity_surfaces: tuple[Surface, ...] = ()
         self.set_resizable(False)
         self.set_decorated(False)
         self.set_deletable(False)
@@ -266,6 +316,7 @@ class KairosBarWindow(Gtk.ApplicationWindow):
             config=self._read_kai_config(), bar_height=initial_height
         )
         self.kai_widget = self.kai
+        self._restore_active_flow_kai_behavior()
 
         # Criar o popover e ligá-lo ao KaiWidget
         bar_position = str(self.settings.get("position", "bottom"))
@@ -279,7 +330,11 @@ class KairosBarWindow(Gtk.ApplicationWindow):
             is_available=self._kai_message_ui_available,
             on_action=self._on_kai_message_action,
         )
+        track_popover_autohide_close(self._kai_popover)
+        track_popover_autohide_close(self._kai_dialog)
         self.kai.set_message_handler(self.present_kai_message)
+        self._kai_chat_window: KaiChatWindow | None = None
+        self.kai.set_chat_handler(self._open_kai_chat)
         self.kai.set_autonomous_movement_guard(
             self._kai_autonomous_movement_available
         )
@@ -288,8 +343,23 @@ class KairosBarWindow(Gtk.ApplicationWindow):
         overlay.set_child(root)
         overlay.add_overlay(self.kai)
         overlay.set_measure_overlay(self.kai, False)
+        # Capture clicks at the overlay level: the bar surface can otherwise
+        # win GTK hit-testing over Kai's transparent drawing area.
+        kai_click = Gtk.GestureClick()
+        kai_click.set_button(Gdk.BUTTON_PRIMARY)
+        kai_click.set_propagation_phase(Gtk.PropagationPhase.CAPTURE)
+        kai_click.connect("pressed", self._on_overlay_kai_click_pressed)
+        kai_click.connect("released", self._on_overlay_kai_click_released)
+        overlay.add_controller(kai_click)
         self._overlay = overlay
         self.set_child(overlay)
+        install_popover_switch_passthrough(self)
+        self.connect(
+            "map",
+            lambda _w: animate_panel_entrance(
+                root, str(self.settings.get("position", "bottom"))
+            ),
+        )
         self.kai.attach_drop_targets(overlay)
         self._connect_movement_geometry_signals(root)
         root.connect("notify::scale-factor", self._on_movement_geometry_changed)
@@ -303,6 +373,7 @@ class KairosBarWindow(Gtk.ApplicationWindow):
         self.connect("close-request", self._on_window_close_request)
         # Apply the saved theme and its panel color through one palette provider.
         self._apply_theme(self.theme_manager.theme, persist=False)
+        self._blur_my_shell_poll_source_id = GLib.timeout_add_seconds(4, self._poll_blur_my_shell)
         self._update_clock()
         self.apply_dimensions()
         # EWMH work-area hints can settle after the panel is first mapped.
@@ -315,6 +386,54 @@ class KairosBarWindow(Gtk.ApplicationWindow):
             self._media_poll_source_id = GLib.timeout_add_seconds(
                 1, self._poll_media_position
             )
+
+    def _refresh_blur_extension_status(self) -> bool:
+        """Read per-target enabled flags from the extension without overwriting them."""
+        if not self._blur_my_shell_active:
+            return False
+        status = self._blur_my_shell.get_status()
+        if not status:
+            return False
+        bar_enabled = bool(status.get("bar", {}).get("enabled", True))
+        popovers_enabled = bool(status.get("popovers", {}).get("enabled", True))
+        changed = (
+            bar_enabled != self._blur_bar_enabled_in_ext
+            or popovers_enabled != self._blur_popovers_enabled_in_ext
+        )
+        self._blur_bar_enabled_in_ext = bar_enabled
+        self._blur_popovers_enabled_in_ext = popovers_enabled
+        if not self._blur_sync_initialized:
+            popover_config = status.get("popovers", {})
+            if isinstance(popover_config, dict) and popover_config.get("tintConfigured"):
+                self._sync_popover_preferences_from_extension(status)
+            self._blur_sync_initialized = True
+        return changed
+
+    def _on_blur_extension_config_changed(self, status: dict) -> None:
+        if self._shutdown:
+            return
+        bar_enabled = bool(status.get("bar", {}).get("enabled", True))
+        popovers_enabled = bool(status.get("popovers", {}).get("enabled", True))
+        self._blur_my_shell_active = True
+        self._blur_bar_enabled_in_ext = bar_enabled
+        self._blur_popovers_enabled_in_ext = popovers_enabled
+        self._sync_popover_preferences_from_extension(status)
+        self._sync_blur_my_shell_controls()
+        self._apply_theme(self.theme_manager.theme, persist=False)
+
+    def _poll_blur_my_shell(self) -> bool:
+        if self._shutdown:
+            self._blur_my_shell_poll_source_id = 0
+            return GLib.SOURCE_REMOVE
+        active = self._blur_my_shell.is_active()
+        status_changed = active != self._blur_my_shell_active
+        self._blur_my_shell_active = active
+        if active and self._refresh_blur_extension_status():
+            status_changed = True
+        if status_changed:
+            self._sync_blur_my_shell_controls()
+            self._apply_theme(self.theme_manager.theme, persist=False)
+        return GLib.SOURCE_CONTINUE
 
     def _poll_work_area_position(self) -> bool:
         if self._shutdown or not self.get_realized():
@@ -485,11 +604,56 @@ class KairosBarWindow(Gtk.ApplicationWindow):
             application._window = None
         return False
 
+    def _on_overlay_kai_click_pressed(self, gesture, n_press, x, y) -> None:
+        """Forward press reactions only when the pointer is inside Kai's bounds."""
+        allocation = self.kai.get_allocation()
+        if not (
+            allocation.x <= x < allocation.x + allocation.width
+            and allocation.y <= y < allocation.y + allocation.height
+        ):
+            return
+        self.kai._on_click_pressed(
+            gesture, n_press, x - allocation.x, y - allocation.y
+        )
+
+    def _on_overlay_kai_click_released(self, gesture, n_press, x, y) -> None:
+        """Forward only releases inside Kai's allocated overlay bounds."""
+        allocation = self.kai.get_allocation()
+        inside = (
+            allocation.x <= x < allocation.x + allocation.width
+            and allocation.y <= y < allocation.y + allocation.height
+        )
+        if not inside:
+            return
+        if n_press >= 2 and getattr(self, "_kai_chat_window", None) is not None:
+            if self._kai_chat_window.get_visible():
+                self._kai_chat_window.popdown()
+        self.kai._on_click_released(
+            gesture,
+            n_press,
+            x - allocation.x,
+            y - allocation.y,
+        )
+
+    def _open_kai_chat(self) -> None:
+        """Open the local Synapse chat anchored to Kai."""
+        try:
+            if self._kai_chat_window is None:
+                bar_position = str(self.settings.get("position", "bottom"))
+                self._kai_chat_window = KaiChatWindow(self, self.kai, bar_position)
+            self._kai_chat_window.present()
+        except Exception:
+            LOGGER.exception("Não foi possível abrir o chat do Kai")
+
     def shutdown(self) -> None:
         """Release window-owned timers, workers and anchored popovers once."""
         if self._shutdown:
             return
         self._shutdown = True
+        if self._settings_flush_source:
+            GLib.source_remove(self._settings_flush_source)
+            self._settings_flush_source = 0
+        self.settings.flush()
         if self._movement_geometry_source:
             GLib.source_remove(self._movement_geometry_source)
             self._movement_geometry_source = 0
@@ -497,11 +661,15 @@ class KairosBarWindow(Gtk.ApplicationWindow):
             "_clock_source_id",
             "_media_poll_source_id",
             "_work_area_poll_source_id",
+            "_blur_my_shell_poll_source_id",
         ):
             source_id = getattr(self, name, 0)
             if source_id:
                 GLib.source_remove(source_id)
                 setattr(self, name, 0)
+        if getattr(self, "_blur_signal_sub_id", 0):
+            self._blur_my_shell.unsubscribe_config_changed(self._blur_signal_sub_id)
+            self._blur_signal_sub_id = 0
 
         if getattr(self, "_active_notes_controller", None) is not None:
             self._active_notes_controller.flush_save()
@@ -510,6 +678,9 @@ class KairosBarWindow(Gtk.ApplicationWindow):
             self._kai_popover.shutdown()
         if hasattr(self, "_kai_dialog"):
             self._kai_dialog.shutdown()
+        if getattr(self, "_kai_chat_window", None) is not None:
+            self._kai_chat_window.shutdown()
+            self._kai_chat_window = None
         if hasattr(self, "kai"):
             self.kai.shutdown()
         if hasattr(self, "timer_service"):
@@ -728,7 +899,7 @@ class KairosBarWindow(Gtk.ApplicationWindow):
         button = self._icon_button("search-symbolic", "Pesquisa rápida")
         revealer = Gtk.Revealer()
         revealer.set_transition_type(Gtk.RevealerTransitionType.SLIDE_RIGHT)
-        revealer.set_transition_duration(200)
+        configure_revealer(revealer)
         entry = Gtk.Entry()
         entry.set_valign(Gtk.Align.CENTER)
         entry.set_editable(True)
@@ -829,7 +1000,7 @@ class KairosBarWindow(Gtk.ApplicationWindow):
 
         player_revealer = Gtk.Revealer()
         player_revealer.set_transition_type(Gtk.RevealerTransitionType.SLIDE_RIGHT)
-        player_revealer.set_transition_duration(180)
+        configure_revealer(player_revealer)
         media_controls = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=2)
         media_controls.add_css_class("active-media-toolbar")
         self._media_controls_box = media_controls
@@ -860,7 +1031,7 @@ class KairosBarWindow(Gtk.ApplicationWindow):
         metadata_revealer.set_transition_type(
             Gtk.RevealerTransitionType.SLIDE_RIGHT
         )
-        metadata_revealer.set_transition_duration(180)
+        configure_revealer(metadata_revealer)
         metadata_revealer.set_child(metadata)
         metadata_revealer.set_reveal_child(False)
         anchor.set_child(anchor_contents)
@@ -1015,7 +1186,7 @@ class KairosBarWindow(Gtk.ApplicationWindow):
         key_ctrl.connect(
             "key-pressed",
             lambda _c, keyval, _kc, _st: (
-                preferences.popdown() or True if keyval == Gdk.KEY_Escape else False
+                (popdown_popover(preferences), True)[1] if keyval == Gdk.KEY_Escape else False
             ),
         )
         preferences.add_controller(key_ctrl)
@@ -1069,12 +1240,15 @@ class KairosBarWindow(Gtk.ApplicationWindow):
 
         general_grid = Gtk.Grid()
         general_grid.set_row_spacing(8)
-        general_grid.set_column_spacing(16)
+        general_grid.set_column_spacing(12)
+        general_grid.set_hexpand(True)
 
         # Posição (segmented toggle buttons — focus-safe, no nested DropDown popover)
         position_label = Gtk.Label(label="Posição")
         position_label.set_xalign(0)
         position_label.set_hexpand(True)
+        position_label.set_max_width_chars(18)
+        position_label.set_ellipsize(3)
         position_label.add_css_class("setting-label")
 
         position_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=4)
@@ -1106,6 +1280,8 @@ class KairosBarWindow(Gtk.ApplicationWindow):
         clock_label = Gtk.Label(label="Relógio")
         clock_label.set_xalign(0)
         clock_label.set_hexpand(True)
+        clock_label.set_max_width_chars(18)
+        clock_label.set_ellipsize(3)
         clock_label.add_css_class("setting-label")
         clock_switch = Gtk.Switch()
         clock_switch.set_active(self.clock.get_visible())
@@ -1123,6 +1299,8 @@ class KairosBarWindow(Gtk.ApplicationWindow):
         # Tema global (Dark Mode / White Mode)
         theme_label = Gtk.Label(label="Tema")
         theme_label.set_xalign(0)
+        theme_label.set_max_width_chars(18)
+        theme_label.set_ellipsize(3)
         theme_label.add_css_class("setting-label")
 
         theme_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=4)
@@ -1161,6 +1339,8 @@ class KairosBarWindow(Gtk.ApplicationWindow):
         # Cor de fundo personalizada da barra
         bg_label = Gtk.Label(label="Cor de fundo")
         bg_label.set_xalign(0)
+        bg_label.set_max_width_chars(18)
+        bg_label.set_ellipsize(3)
         bg_label.add_css_class("setting-label")
 
         current_color = normalize_rgba_color(
@@ -1192,11 +1372,12 @@ class KairosBarWindow(Gtk.ApplicationWindow):
         self._color_popover.add_css_class("color-chooser-popover")
         self._color_popover.set_autohide(True)
         self._color_popover.set_parent(self._background_color_button)
+        attach_popover_motion(self._color_popover)
         color_key_ctrl = Gtk.EventControllerKey()
         color_key_ctrl.connect(
             "key-pressed",
             lambda _c, keyval, _kc, _st: (
-                self._color_popover.popdown() or True
+                (popdown_popover(self._color_popover), True)[1]
                 if keyval == Gdk.KEY_Escape
                 else False
             ),
@@ -1229,6 +1410,7 @@ class KairosBarWindow(Gtk.ApplicationWindow):
         self._background_hex_entry.set_placeholder_text("#RRGGBB")
         self._background_hex_entry.set_max_length(7)
         self._background_hex_entry.set_width_chars(8)
+        self._background_hex_entry.set_alignment(0.5)
         self._background_hex_entry.add_css_class("preferences-color-hex")
         self._background_hex_entry.set_tooltip_text("Código HEX da cor de fundo")
         self._background_hex_entry.update_property(
@@ -1255,6 +1437,58 @@ class KairosBarWindow(Gtk.ApplicationWindow):
 
         general_grid.attach(bg_label, 0, 3, 1, 1)
         general_grid.attach(bg_row, 1, 3, 1, 1)
+
+        # Controlo do desfoque real aplicado pela extensão Kairos Blur.
+        blur_label_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=1)
+        blur_label = Gtk.Label(label="Desfoque do fundo")
+        blur_label.set_xalign(0)
+        blur_label.set_max_width_chars(18)
+        blur_label.set_ellipsize(3)
+        blur_label.add_css_class("setting-label")
+        self._blur_hint_label = Gtk.Label()
+        self._blur_hint_label.set_xalign(0)
+        self._blur_hint_label.add_css_class("popover-note")
+        blur_label_box.append(blur_label)
+        blur_label_box.append(self._blur_hint_label)
+        self._blur_my_shell_switch = Gtk.Switch()
+        self._blur_my_shell_switch.set_active(
+            bool(self.settings.get("blur_my_shell_enabled", True))
+        )
+        self._blur_my_shell_switch.set_valign(Gtk.Align.CENTER)
+        self._blur_my_shell_switch.set_halign(Gtk.Align.END)
+        self._blur_my_shell_switch.set_focus_on_click(False)
+        self._blur_my_shell_switch.set_tooltip_text(
+            "Ativar ou desativar o desfoque do fundo da barra e dos popovers"
+        )
+        self._blur_my_shell_switch.update_property(
+            [Gtk.AccessibleProperty.LABEL], ["Ativar desfoque do fundo"]
+        )
+        self._blur_my_shell_switch.connect(
+            "notify::active", self._on_blur_my_shell_toggled
+        )
+        general_grid.attach(blur_label_box, 0, 4, 1, 1)
+        general_grid.attach(self._blur_my_shell_switch, 1, 4, 1, 1)
+
+        # Falas do Kai (personality dialogue; timers/reminders remain independent).
+        speech_label = Gtk.Label(label="Falas do Kai")
+        speech_label.set_xalign(0)
+        speech_label.set_hexpand(True)
+        speech_label.set_max_width_chars(18)
+        speech_label.set_ellipsize(3)
+        speech_label.add_css_class("setting-label")
+        speech_switch = Gtk.Switch()
+        speech_switch.set_active(bool(self.settings.get("kai_speech_enabled", True)))
+        speech_switch.set_valign(Gtk.Align.CENTER)
+        speech_switch.set_halign(Gtk.Align.END)
+        speech_switch.set_focus_on_click(False)
+        speech_switch.set_tooltip_text("Ativar ou silenciar as falas do Kai")
+        speech_switch.update_property(
+            [Gtk.AccessibleProperty.LABEL], ["Ativar falas do Kai"]
+        )
+        speech_switch.connect("notify::active", self._on_kai_speech_changed)
+        general_grid.attach(speech_label, 0, 5, 1, 1)
+        general_grid.attach(speech_switch, 1, 5, 1, 1)
+
         content.append(general_grid)
 
         # ── Section: Personalização ──────────────────────────────────────────
@@ -1268,6 +1502,9 @@ class KairosBarWindow(Gtk.ApplicationWindow):
         sliders_grid.set_row_spacing(10)
         sliders_grid.set_column_spacing(16)
         sliders_grid.set_column_homogeneous(True)
+        # Reserve a clear gutter on the right so pointer-wheel scrolling does
+        # not land on a scale and accidentally change its value.
+        sliders_grid.set_margin_end(30)
         sliders_grid.add_css_class("prefs-sliders-grid")
 
         def _add_slider_to_grid(grid, key, title, minimum, maximum, step, callback, col, row):
@@ -1332,7 +1569,113 @@ class KairosBarWindow(Gtk.ApplicationWindow):
             sliders_grid, "clipboard_panel_width", "Largura do clipboard",
             300, 960, 20, self._on_clipboard_panel_width_changed, 1, 3,
         )
+        self._kai_anim_intensity_scale = _add_slider_to_grid(
+            sliders_grid, "kai_animation_intensity", "Intensidade do Kai",
+            25, 150, 5, self._on_kai_animation_intensity_changed, 0, 4,
+        )
+        self._window_opacity_scale = _add_slider_to_grid(
+            sliders_grid, "window_background_opacity", "Opacidade do fundo",
+            0, 100, 1, self._on_window_opacity_changed, 1, 4,
+        )
         content.append(sliders_grid)
+
+        # ── Section: Personalidade do Kai ────────────────────────────────────
+        kai_heading = Gtk.Label(label="Personalidade do Kai")
+        kai_heading.set_xalign(0)
+        kai_heading.add_css_class("popover-heading")
+        content.append(kai_heading)
+
+        kai_grid = Gtk.Grid()
+        kai_grid.set_row_spacing(10)
+        kai_grid.set_column_spacing(12)
+        kai_grid.set_hexpand(True)
+        kai_grid.add_css_class("prefs-general-grid")
+
+        def _add_choice_row(row_idx: int, key: str, title: str, options: tuple[tuple[str, str], ...]) -> None:
+            lbl = Gtk.Label(label=title)
+            lbl.set_xalign(0)
+            lbl.set_hexpand(True)
+            lbl.set_max_width_chars(18)
+            lbl.set_wrap(True)
+            lbl.set_ellipsize(0)
+            lbl.add_css_class("setting-label")
+            row_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=0)
+            row_box.add_css_class("theme-toggle-row")
+            row_box.set_halign(Gtk.Align.END)
+            current_val = str(self.settings.get(key, options[0][0]))
+            first_btn = None
+            for opt_key, opt_label in options:
+                btn = Gtk.ToggleButton(label=opt_label)
+                btn.add_css_class("theme-toggle-btn")
+                btn.set_focus_on_click(False)
+                if first_btn is None:
+                    first_btn = btn
+                else:
+                    btn.set_group(first_btn)
+                btn.set_active(current_val == opt_key)
+                btn.connect("toggled", self._on_kai_choice_toggled, key, opt_key)
+                row_box.append(btn)
+            kai_grid.attach(lbl, 0, row_idx, 1, 1)
+            kai_grid.attach(row_box, 1, row_idx, 1, 1)
+
+        _add_choice_row(
+            0,
+            "kai_reaction_frequency",
+            "Frequência de reações",
+            (("low", "Baixa"), ("balanced", "Equilibrada"), ("high", "Alta")),
+        )
+        _add_choice_row(
+            1,
+            "kai_message_frequency",
+            "Frequência de mensagens",
+            (("off", "Desligada"), ("low", "Baixa"), ("balanced", "Normal"), ("high", "Alta")),
+        )
+        _add_choice_row(
+            2,
+            "kai_work_mode",
+            "Modo de trabalho",
+            (("discreet", "Discreto"), ("balanced", "Equilibrado"), ("interactive", "Interativo")),
+        )
+
+        def _add_kai_switch(row_idx: int, key: str, title: str) -> None:
+            lbl = Gtk.Label(label=title)
+            lbl.set_xalign(0)
+            lbl.set_hexpand(True)
+            lbl.set_max_width_chars(18)
+            lbl.set_wrap(True)
+            lbl.set_ellipsize(0)
+            lbl.add_css_class("setting-label")
+            sw = Gtk.Switch()
+            sw.set_active(bool(self.settings.get(key, True)))
+            sw.set_valign(Gtk.Align.CENTER)
+            sw.set_halign(Gtk.Align.END)
+            sw.set_focus_on_click(False)
+            sw.connect("notify::active", self._on_kai_switch_toggled, key)
+            kai_grid.attach(lbl, 0, row_idx, 1, 1)
+            kai_grid.attach(sw, 1, row_idx, 1, 1)
+
+        _add_kai_switch(3, "kai_system_reactions_enabled", "Reações ao sistema")
+        _add_kai_switch(4, "kai_battery_reactions_enabled", "Reações de bateria")
+        _add_kai_switch(5, "kai_weather_reactions_enabled", "Reações meteorológicas")
+        _add_kai_switch(6, "kai_cursor_play_enabled", "Brincadeiras com o cursor")
+        _add_kai_switch(7, "kai_safe_browsing_enabled", "Kai Safe Browsing")
+        _add_choice_row(
+            8,
+            "kai_safe_browsing_action",
+            "Ação Safe Browsing",
+            (("tab", "Separador"), ("window", "Janela")),
+        )
+
+        welcome_btn = Gtk.Button(label="Rever Boas-vindas")
+        welcome_btn.set_focus_on_click(False)
+        welcome_btn.set_halign(Gtk.Align.START)
+        welcome_btn.add_css_class("suggested-action")
+        welcome_btn.connect("clicked", lambda _b: self._open_welcome_window(force=True))
+        kai_grid.attach(welcome_btn, 0, 9, 2, 1)
+
+        content.append(kai_grid)
+
+        self._sync_blur_my_shell_controls()
 
         note = Gtk.Label(
             label="Em Wayland o compositor controla a posição da barra."
@@ -1344,9 +1687,21 @@ class KairosBarWindow(Gtk.ApplicationWindow):
 
         scrolled = Gtk.ScrolledWindow()
         scrolled.add_css_class("preferences-scroll")
-        scrolled.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        # ALWAYS (not AUTOMATIC): the scrollbar is not an overlay and its width
+        # depends on the GTK theme (14px on Wayland, 20px on X11 here). With
+        # AUTOMATIC, GTK measures the minimum width *without* the bar and only
+        # adds it later, so the viewport ends up narrower than the content's
+        # minimum width by exactly the scrollbar width. That consumed the
+        # content's right padding and clipped the right-most controls (switch
+        # knobs, the last toggle of each group). The content is always taller
+        # than the visible area, so the bar is visible anyway.
+        scrolled.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.ALWAYS)
         scrolled.set_overlay_scrolling(False)
-        scrolled.set_propagate_natural_width(True)
+        # Keep the preferences surface stable regardless of the natural width
+        # of labels, toggle groups, or the active GTK theme.
+        scrolled.set_propagate_natural_width(False)
+        scrolled.set_min_content_width(416)
+        scrolled.set_max_content_width(416)
         scrolled.set_propagate_natural_height(True)
         monitors = self.get_display().get_monitors()
         if monitors.get_n_items():
@@ -1416,10 +1771,10 @@ class KairosBarWindow(Gtk.ApplicationWindow):
         return value
 
     def _toggle_color_popover(self, _button: Gtk.Button) -> None:
-        if self._color_popover.get_visible():
-            self._color_popover.popdown()
+        if is_popover_open(self._color_popover):
+            popdown_popover(self._color_popover)
         else:
-            self._color_popover.popup()
+            popup_popover(self._color_popover)
 
     def _draw_color_preview(self, _area, context, width: int, height: int) -> None:
         tile = 8
@@ -1450,6 +1805,11 @@ class KairosBarWindow(Gtk.ApplicationWindow):
         height_label = self._dimension_value_labels.get("bar_height")
         if height_label is not None:
             height_label.set_text(f"{height} px")
+
+        opacity_label = self._dimension_value_labels.get("window_background_opacity")
+        if opacity_label is not None:
+            opacity = clamp_percent(self.settings.get("window_background_opacity", 0))
+            opacity_label.set_text("Padrão" if opacity == 0 else f"{opacity}%")
 
         icon_label = self._dimension_value_labels.get("icon_size")
         if icon_label is not None:
@@ -1504,6 +1864,10 @@ class KairosBarWindow(Gtk.ApplicationWindow):
         if clipboard_width_label is not None:
             width = self._read_bounded_setting("clipboard_panel_width", 300, 960, 20)
             clipboard_width_label.set_text(f"{width} px")
+        kai_anim_label = self._dimension_value_labels.get("kai_animation_intensity")
+        if kai_anim_label is not None:
+            intensity = self._read_bounded_setting("kai_animation_intensity", 25, 150, 5)
+            kai_anim_label.set_text(f"{intensity}%")
 
     def _minimum_content_width(self) -> int:
         child = getattr(self, "_panel_root", None) or self.get_child()
@@ -1654,44 +2018,117 @@ class KairosBarWindow(Gtk.ApplicationWindow):
         scale = min(1.0, available_height / max(requested_height, 1))
         return max(8, round(title_size * scale)), max(7, round(artist_size * scale))
 
+    @staticmethod
+    def _window_surfaces(
+        theme_css: str,
+        panel_color: str,
+        panel_rgba: Gdk.RGBA,
+        popover_color: str | None,
+        popover_rgba: Gdk.RGBA | None,
+        *,
+        include_panel: bool = True,
+    ) -> tuple[Surface, ...]:
+        """Window-background surfaces the theme paints, with their current alpha.
+
+        Selectors come from the generated CSS itself (every rule painting that
+        color), so a popover class added to the theme follows the slider.
+        """
+        surfaces: list[Surface] = []
+        # Only the panel itself: other rules may reuse the same literal color.
+        panel_selectors = [
+            selector for selector in selectors_painted_with(theme_css, panel_color)
+            if selector == ".kairos-panel"
+        ]
+        if include_panel and panel_selectors:
+            surfaces.append(Surface(
+                tuple(panel_selectors),
+                panel_rgba.red, panel_rgba.green, panel_rgba.blue, panel_rgba.alpha,
+            ))
+        if popover_color and popover_rgba is not None:
+            selectors = selectors_painted_with(theme_css, popover_color)
+            if selectors:
+                surfaces.append(Surface(
+                    tuple(selectors),
+                    popover_rgba.red, popover_rgba.green, popover_rgba.blue, popover_rgba.alpha,
+                ))
+        return tuple(surfaces)
+
+    def _apply_window_opacity(self) -> None:
+        """Lift the alpha of the window backgrounds only (never of the controls)."""
+        surfaces = list(self._opacity_surfaces)
+        chat_selectors, chat_color = chat_surface_background()
+        chat_rgba = Gdk.RGBA()
+        if chat_selectors and chat_rgba.parse(chat_color):
+            surfaces.append(Surface(
+                tuple(chat_selectors),
+                chat_rgba.red, chat_rgba.green, chat_rgba.blue, chat_rgba.alpha,
+            ))
+        percent = clamp_percent(self.settings.get("window_background_opacity", 0))
+        self._opacity_css.load_from_data(
+            build_window_opacity_css(percent, surfaces).encode("utf-8")
+        )
+
+    def _on_window_opacity_changed(self, scale: Gtk.Scale) -> None:
+        value = clamp_percent(scale.get_value())
+        if self.settings.get("window_background_opacity", 0) == value:
+            return
+        self._set_setting_live("window_background_opacity", value)
+        self._update_dimension_value_labels()
+        self._apply_window_opacity()
+        self._sync_popover_preferences_to_extension()
+
+    def _set_setting_live(self, key: str, value: object) -> None:
+        """Update a setting in memory now and persist it once it settles."""
+        self.settings.set(key, value, persist=False)
+        if self._settings_flush_source:
+            GLib.source_remove(self._settings_flush_source)
+        self._settings_flush_source = GLib.timeout_add(
+            SETTINGS_FLUSH_DELAY_MS, self._flush_settings
+        )
+
+    def _flush_settings(self) -> bool:
+        self._settings_flush_source = 0
+        self.settings.flush()
+        return GLib.SOURCE_REMOVE
+
     def _on_bar_height_changed(self, scale: Gtk.Scale) -> None:
-        self.settings.set("bar_height", round(scale.get_value()))
+        self._set_setting_live("bar_height", round(scale.get_value()))
         self.apply_dimensions()
 
     def _on_icon_size_changed(self, scale: Gtk.Scale) -> None:
-        self.settings.set("icon_size", round(scale.get_value()))
+        self._set_setting_live("icon_size", round(scale.get_value()))
         self.apply_dimensions()
 
     def _on_media_control_size_changed(self, scale: Gtk.Scale) -> None:
-        self.settings.set("media_control_size", round(scale.get_value()))
+        self._set_setting_live("media_control_size", round(scale.get_value()))
         self.apply_dimensions()
 
     def _on_media_cover_size_changed(self, scale: Gtk.Scale) -> None:
-        self.settings.set("media_cover_size", round(scale.get_value()))
+        self._set_setting_live("media_cover_size", round(scale.get_value()))
         self.apply_dimensions()
 
     def _on_media_title_size_changed(self, scale: Gtk.Scale) -> None:
-        self.settings.set("media_title_size", round(scale.get_value()))
+        self._set_setting_live("media_title_size", round(scale.get_value()))
         self.apply_dimensions()
 
     def _on_media_artist_size_changed(self, scale: Gtk.Scale) -> None:
-        self.settings.set("media_artist_size", round(scale.get_value()))
+        self._set_setting_live("media_artist_size", round(scale.get_value()))
         self.apply_dimensions()
 
     def _on_media_control_spacing_changed(self, scale: Gtk.Scale) -> None:
-        self.settings.set("media_control_spacing", round(scale.get_value()))
+        self._set_setting_live("media_control_spacing", round(scale.get_value()))
         self.apply_dimensions()
 
     def _on_clipboard_panel_width_changed(self, scale: Gtk.Scale) -> None:
-        self.settings.set("clipboard_panel_width", round(scale.get_value()))
+        self._set_setting_live("clipboard_panel_width", round(scale.get_value()))
         self._update_dimension_value_labels()
 
     def _toggle_preferences_window(self, _button: Gtk.Button) -> None:
         """Toggle preferences from its stable toolbar anchor."""
         preferences = self._preferences_window
         anchor = self._settings_button
-        if preferences.get_visible():
-            preferences.popdown()
+        if is_popover_open(preferences):
+            popdown_popover(preferences)
             return
 
         # A Gtk.Popover must remain parented to a widget in the mapped window.
@@ -1707,7 +2144,7 @@ class KairosBarWindow(Gtk.ApplicationWindow):
             return
 
         self.present()
-        preferences.popup()
+        popup_popover(preferences)
         if not preferences.get_visible():
             LOGGER.warning("GTK did not present the preferences popover")
 
@@ -1715,7 +2152,7 @@ class KairosBarWindow(Gtk.ApplicationWindow):
         """Close the preferences popover without exiting Kairos Bar."""
         preferences = getattr(self, "_preferences_window", None)
         if preferences is not None:
-            preferences.popdown()
+            popdown_popover(preferences)
 
     def _close_application(self, _button: Gtk.Button) -> None:
         application = self.get_application()
@@ -1724,8 +2161,11 @@ class KairosBarWindow(Gtk.ApplicationWindow):
 
     def _show_media_popover(self, button: Gtk.Button) -> None:
         current = getattr(button, "_kairos_media_popover", None)
+        if is_popover_open(current):
+            popdown_popover(current)
+            return
         if current is not None and current.get_visible():
-            current.popdown()
+            popup_popover(current)
             return
         from kairos_bar.interface.media_popover import create_media_popover
 
@@ -1741,8 +2181,8 @@ class KairosBarWindow(Gtk.ApplicationWindow):
         from kairos_bar.interface.phase3 import make_module_popover
 
         current = getattr(button, "_kairos_module_popover", None)
-        if current is not None and current.get_visible():
-            current.popdown()
+        if is_popover_open(current):
+            popdown_popover(current)
             return
         make_module_popover(
             button,
@@ -1765,16 +2205,61 @@ class KairosBarWindow(Gtk.ApplicationWindow):
             if application is not None and hasattr(application, "on_bible_opened"):
                 application.on_bible_opened()
 
-    def _apply_flow_profile(self, name: str, modules: list[str]) -> None:
+    def _restore_active_flow_kai_behavior(self) -> None:
+        from kairos_bar.core.kairos_flow import get_profiles
+
+        active_name = self.settings.get("active_flow_profile", "")
+        profile = next(
+            (item for item in get_profiles(self.settings) if item["name"] == active_name),
+            None,
+        )
+        self._apply_flow_kai_behavior(
+            profile.get("kai_behavior", "default") if profile else "default"
+        )
+
+    def _apply_flow_profile(
+        self, name: str, modules: list[str], kai_behavior: str = "default"
+    ) -> None:
         selected = [module for module in modules if module in self._module_widgets]
         self.settings.set("visible_modules", selected)
         self.settings.set("active_flow_profile", name)
         for module, widget in self._module_widgets.items():
             widget.set_visible(module in selected)
+        self._apply_flow_kai_behavior(kai_behavior)
         self.apply_dimensions()
         application = self.get_application()
         if application is not None:
             application.settings.set("flow_last_suggested", "")
+
+    def _apply_flow_kai_behavior(self, behavior: str = "default") -> None:
+        """Apply a profile-scoped Kai preset without changing global preferences."""
+        kai = getattr(self, "kai", None)
+        if kai is None:
+            return
+        behavior = behavior if behavior in {"default", "discreet", "interactive", "cold"} else "default"
+        if hasattr(kai, "set_cold_mode"):
+            kai.set_cold_mode(
+                behavior == "cold"
+                or (behavior == "default" and bool(self.settings.get("kai_cold_mode", False)))
+            )
+        elif behavior == "cold":
+            behavior = "default"
+
+        apply_personality = getattr(kai, "apply_personality_settings", None)
+        if not callable(apply_personality):
+            return
+
+        class _ProfileSettings:
+            def __init__(self, base, selected_behavior):
+                self.base = base
+                self.selected_behavior = selected_behavior
+
+            def get(self, key, default=None):
+                if key == "kai_work_mode" and self.selected_behavior in {"discreet", "interactive"}:
+                    return self.selected_behavior
+                return self.base.get(key, default)
+
+        apply_personality(_ProfileSettings(self.settings, behavior))
 
     def _switch_to_suggested_profile(self, name: str) -> None:
         from kairos_bar.core.kairos_flow import get_profiles
@@ -1784,7 +2269,9 @@ class KairosBarWindow(Gtk.ApplicationWindow):
             None,
         )
         if profile is not None:
-            self._apply_flow_profile(name, profile["modules"])
+            self._apply_flow_profile(
+                name, profile["modules"], profile.get("kai_behavior", "default")
+            )
 
     def _on_position_toggled(self, button: Gtk.ToggleButton, position: str) -> None:
         if not button.get_active() or position not in POSITIONS:
@@ -1823,14 +2310,21 @@ class KairosBarWindow(Gtk.ApplicationWindow):
         self.apply_dimensions()
 
     def present_kai_message(self, message: KaiMessage) -> None:
-        """Queue a plain message payload for the Kai-anchored dialogue."""
+        """Queue a message; only timers and deferred messages wake sleeping Kai."""
+        if self.kai.is_sleeping:
+            deferred = time.monotonic() - message.created_at >= 30.0
+            if (
+                message.source in {"timer", "holy_touch", "productivity_reminders", "delayed"}
+                or deferred
+            ):
+                self.kai.wake_for_message(message.effective_duration_ms)
         self._kai_dialog.enqueue(message)
 
     def dismiss_kai_messages(self, sources: set[str] | frozenset[str]) -> int:
         return self._kai_dialog.dismiss_sources(sources)
 
     def _kai_message_ui_available(self) -> bool:
-        if not hasattr(self, "kai"):
+        if not hasattr(self, "kai") or self.kai.is_sleeping:
             return False
         if self.kai.movement.owner in {"drag", "receive", "processing"}:
             return False
@@ -1855,6 +2349,54 @@ class KairosBarWindow(Gtk.ApplicationWindow):
         dialog = getattr(self, "_kai_dialog", None)
         return dialog is None or not dialog.get_visible()
 
+    def _on_kai_choice_toggled(
+        self, button: Gtk.ToggleButton, key: str, value: str
+    ) -> None:
+        if not button.get_active():
+            return
+        if self.settings.get(key) != value:
+            self.settings.set(key, value)
+            if hasattr(self, "kai"):
+                self.kai.apply_personality_settings(self.settings)
+
+    def _on_kai_switch_toggled(
+        self, switch: Gtk.Switch, _pspec: object, key: str
+    ) -> None:
+        self.settings.set(key, switch.get_active())
+        if hasattr(self, "kai"):
+            self.kai.apply_personality_settings(self.settings)
+
+    def _on_kai_animation_intensity_changed(self, scale: Gtk.Scale) -> None:
+        value = int(round(scale.get_value()))
+        if self.settings.get("kai_animation_intensity", 100) != value:
+            self._set_setting_live("kai_animation_intensity", value)
+            self._update_dimension_value_labels()
+            if hasattr(self, "kai"):
+                self.kai.apply_personality_settings(self.settings)
+
+    def _open_welcome_window(self, *, force: bool = False) -> None:
+        from kairos_bar.interface.welcome_window import show_welcome_window
+
+        show_welcome_window(self.get_application(), self.settings, force=force)
+
+    def _on_blur_my_shell_toggled(
+        self, switch: Gtk.Switch, _property: object
+    ) -> None:
+        self.settings.set("blur_my_shell_enabled", switch.get_active())
+        self._sync_blur_my_shell_controls()
+        self._apply_theme(self.theme_manager.theme, persist=False)
+
+    def _sync_blur_my_shell_controls(self) -> None:
+        enabled = bool(self.settings.get("blur_my_shell_enabled", True))
+        if hasattr(self, "_blur_my_shell_switch"):
+            self._blur_my_shell_switch.set_active(enabled)
+        if hasattr(self, "_blur_hint_label"):
+            self._blur_hint_label.set_text(
+                "Personalize barra e popovers no Gestor de Extensões (Kairos Blur)"
+                if self._blur_my_shell_active
+                else "Ative a extensão Kairos Blur no GNOME Shell"
+            )
+
     def _on_kai_message_action(self, action, _message: KaiMessage) -> None:
         if action.name == "application":
             application = self.get_application()
@@ -1869,6 +2411,16 @@ class KairosBarWindow(Gtk.ApplicationWindow):
             if button is not None and module_info is not None:
                 self._show_module_popup(button, action.target, module_info[1])
 
+    def _on_kai_speech_changed(self, switch: Gtk.Switch, _property: object) -> None:
+        enabled = switch.get_active()
+        self.settings.set("kai_speech_enabled", enabled)
+        if not enabled and hasattr(self, "_kai_dialog"):
+            self._kai_dialog.dismiss_sources({
+                "spontaneous", "music_mpris", "kai_return", "petting",
+                "holy_book_absence", "holy_book_reading", "holy_book_return",
+                "manual_drag",
+            })
+
     def _on_clock_changed(self, switch: Gtk.Switch, _property: object) -> None:
         visible = switch.get_active()
         self.settings.set("show_clock", visible)
@@ -1881,6 +2433,67 @@ class KairosBarWindow(Gtk.ApplicationWindow):
     def _on_theme_toggled(self, button: Gtk.ToggleButton, mode: str) -> None:
         if button.get_active() and mode != self.theme_manager.theme:
             self._apply_theme(mode, persist=True)
+
+    def _popover_preference_color(self) -> str:
+        saved = normalize_rgba_color(
+            str(self.settings.get("background_color", DEFAULT_BACKGROUND_COLOR))
+        )
+        customized = bool(self.settings.get("background_color_customized", False))
+        if customized and saved:
+            return self._display_hex(saved)
+        return "#F5F6F4" if self.theme_manager.theme == THEME_WHITE else "#1C1E1C"
+
+    def _sync_popover_preferences_to_extension(self, color: str | None = None) -> None:
+        if not self._blur_my_shell_active:
+            return
+        selected_color = self._display_hex(color or self._popover_preference_color())
+        self._blur_my_shell.set_target_config(
+            "popovers",
+            {
+                "tintColor": selected_color,
+                "tintOpacity": clamp_percent(
+                    self.settings.get("window_background_opacity", 0)
+                ),
+            },
+        )
+
+    def _sync_popover_preferences_from_extension(self, status: dict) -> None:
+        config = status.get("popovers", {})
+        if not isinstance(config, dict) or config.get("tintConfigured") is False:
+            return
+        changed = False
+        opacity = config.get("tintOpacity")
+        if isinstance(opacity, int) and not isinstance(opacity, bool):
+            opacity = clamp_percent(opacity)
+            if self.settings.get("window_background_opacity", 0) != opacity:
+                if hasattr(self, "_settings_flush_source"):
+                    self._set_setting_live("window_background_opacity", opacity)
+                else:
+                    self.settings.set("window_background_opacity", opacity)
+                changed = True
+                scale = getattr(self, "_window_opacity_scale", None)
+                if scale is not None and round(scale.get_value()) != opacity:
+                    scale.set_value(opacity)
+        color = normalize_rgba_color(str(config.get("tintColor", "")))
+        if color:
+            color_hex = self._display_hex(color)
+            default_color = (
+                "#F5F6F4" if self.theme_manager.theme == THEME_WHITE else "#1C1E1C"
+            )
+            customized = bool(self.settings.get("background_color_customized", False))
+            current_color = self._display_hex(
+                str(self.settings.get("background_color", DEFAULT_BACKGROUND_COLOR))
+            )
+            if not (not customized and color_hex == default_color):
+                if color_hex != current_color or not customized:
+                    self.settings.set("background_color", color_hex)
+                    self.settings.set("background_color_customized", True)
+                    changed = True
+                    self._sync_background_color_controls(color_hex)
+        if changed:
+            self._update_dimension_value_labels()
+            if hasattr(self, "_opacity_surfaces"):
+                self._apply_window_opacity()
 
     def _apply_theme(self, mode: str, *, persist: bool = True) -> None:
         if persist:
@@ -1896,17 +2509,67 @@ class KairosBarWindow(Gtk.ApplicationWindow):
             saved_background if background_customized and saved_background
             else theme_background
         )
+        css_panel_background = panel_background
         rgba = Gdk.RGBA()
         rgba.parse(panel_background)
+        # Preserve foreground contrast based on the user's chosen base color
+        # even when bar blur sets the surface background alpha to 0.
         panel_text, panel_muted = _color_foreground(rgba)
-        self._theme_css.load_from_data(
-            build_theme_css(
-                mode,
-                panel_background=panel_background,
-                panel_text=panel_text,
-                panel_muted=panel_muted,
-            ).encode("utf-8")
+
+        blur_enabled = bool(self.settings.get("blur_my_shell_enabled", True))
+        if self._blur_my_shell_active:
+            self._blur_my_shell.set_bridge_enabled(blur_enabled)
+
+        bar_blur_active = (
+            blur_enabled
+            and self._blur_my_shell_active
+            and getattr(self, "_blur_bar_enabled_in_ext", True)
         )
+        popovers_blur_active = (
+            blur_enabled
+            and self._blur_my_shell_active
+            and getattr(self, "_blur_popovers_enabled_in_ext", True)
+        )
+        if bar_blur_active:
+            rgba.alpha = 0.0
+            css_panel_background = rgba.to_string()
+
+        # Track real popover backgrounds in both modes. Without compositor
+        # blur they are opaque; with blur they start at the theme's 18% alpha.
+        popover_base = (
+            panel_background
+            if popovers_blur_active and background_customized
+            else ("#F5F6F4" if mode == THEME_WHITE else "#1C1E1C")
+        )
+        self._sync_popover_preferences_to_extension(popover_base)
+        popover_rgba = Gdk.RGBA()
+        popover_rgba.parse(popover_base)
+        popover_rgba.alpha = 0.18 if popovers_blur_active else 1.0
+        popover_surface_color = (
+            popover_rgba.to_string() if popovers_blur_active else popover_base
+        )
+        popover_background: str | None = (
+            popover_surface_color if popovers_blur_active else None
+        )
+        theme_css = build_theme_css(
+            mode,
+            panel_background=css_panel_background,
+            panel_text=panel_text,
+            panel_muted=panel_muted,
+            popover_background=popover_background,
+        )
+        self._theme_css.load_from_data(theme_css.encode("utf-8"))
+        self._opacity_surfaces = self._window_surfaces(
+            theme_css,
+            css_panel_background,
+            rgba,
+            popover_surface_color,
+            popover_rgba,
+            # While bar blur is active, bar color/opacity belong exclusively
+            # to Kairos Blur; keep .kairos-panel transparent at alpha 0.
+            include_panel=not bar_blur_active,
+        )
+        self._apply_window_opacity()
         if getattr(self, "_active_notes_controller", None) is not None:
             self._active_notes_controller.apply_theme(mode)
         for btn_mode, btn in getattr(self, "_theme_buttons", {}).items():
@@ -1976,7 +2639,31 @@ class KairosBarWindow(Gtk.ApplicationWindow):
             self._apply_background_color(color)
 
     def _update_clock(self) -> bool:
-        self.clock.set_text(datetime.now().astimezone().strftime("%a, %d %b  •  %H:%M"))
+        now = datetime.now().astimezone()
+        self.clock.set_text(now.strftime("%a, %d %b  •  %H:%M"))
+        # Default quiet period: 22:00–06:00 local time; settings can change it.
+        def _minutes(value: str, fallback: int) -> int:
+            try:
+                hour_text, minute_text = str(value).split(":", 1)
+                hour, minute = int(hour_text), int(minute_text)
+                if 0 <= hour <= 23 and 0 <= minute <= 59:
+                    return hour * 60 + minute
+            except (TypeError, ValueError):
+                pass
+            return fallback
+        start = _minutes(self.settings.get("kai_sleep_start", "22:00"), 22 * 60)
+        end = _minutes(self.settings.get("kai_sleep_end", "06:00"), 6 * 60)
+        current = now.hour * 60 + now.minute
+        schedule_active = (start <= current < end) if start < end else (current >= start or current < end)
+        self.kai.set_sleep_condition("schedule", schedule_active)
+        self.kai.set_sleep_condition(
+            "study_mode", self.settings.get("active_flow_profile", "") == "Study Mode",
+            wake_delay=180,
+        )
+        if time.monotonic() - self._fullscreen_poll_last_at >= 5.0:
+            self._fullscreen_poll_last_at = time.monotonic()
+            from kairos_bar.core.kairos_flow import check_fullscreen_state
+            check_fullscreen_state(self.kai)
         self.kai.check_idle_behavior(
             flow_active="kairos_flow" in self.settings.get("visible_modules", [])
         )

@@ -1,0 +1,10 @@
+{
+  "uuid": "kairos-fullscreen@kairos-bar",
+  "name": "Kairos Fullscreen Bridge",
+  "description": "Exposes the focused window fullscreen state to Kairos Bar through the GNOME Shell session bus.",
+  "url": "https://github.com/telicavelino/Kairos-Bar",
+  "shell-version": [
+    "46"
+  ],
+  "version": 1
+}

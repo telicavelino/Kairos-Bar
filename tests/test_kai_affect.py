@@ -30,7 +30,7 @@ class KaiAffectEngineTests(unittest.TestCase):
         self.assertEqual(MOTOR_AFFECT_VECTORS["SAD"], (-0.9, -0.6))
         self.assertEqual(MOTOR_AFFECT_VECTORS["SETTLE"], (0.6, -0.45))
         self.assertEqual(MOTOR_AFFECT_VECTORS["DROWSE"], (0.0, -0.8))
-        self.assertEqual(MOTOR_AFFECT_VECTORS["WATCH"], (0.0, 0.3))
+        self.assertNotIn("WATCH", MOTOR_AFFECT_VECTORS)
         self.assertEqual(MOTOR_AFFECT_VECTORS["WANDER"], (0.25, 0.55))
 
     def test_motor_changes_target_but_not_affect_instantly(self):

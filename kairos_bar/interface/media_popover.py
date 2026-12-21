@@ -12,6 +12,7 @@ gi.require_version("Pango", "1.0")
 from gi.repository import Gdk, GLib, Gtk, Pango
 
 from kairos_bar.core.mpris import MprisPlayer
+from kairos_bar.core.motion import popdown_popover, popup_popover
 from kairos_bar.core.timer import format_duration
 from kairos_bar.interface.phase3 import (
     _icon_button,
@@ -48,9 +49,13 @@ def create_media_popover(
     shell.add_css_class("music-player-shell")
     shell.set_halign(Gtk.Align.CENTER)
     shell.set_size_request(240, -1)
+    shell.set_hexpand(False)
+    shell.set_vexpand(False)
 
     card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
     card.add_css_class("music-player-card")
+    card.set_size_request(240, -1)
+    card.set_hexpand(False)
     shell.append(card)
 
     heading = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
@@ -69,20 +74,35 @@ def create_media_popover(
     title.set_justify(Gtk.Justification.LEFT)
     title.set_wrap(False)
     title.set_single_line_mode(True)
-    title.set_ellipsize(Pango.EllipsizeMode.END)
-    title.set_hexpand(True)
+    title.set_ellipsize(Pango.EllipsizeMode.NONE)
+    title.set_hexpand(False)
     title.add_css_class("music-player-title")
-    metadata.append(title)
+    title_scroll = Gtk.ScrolledWindow()
+    title_scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.NEVER)
+    title_scroll.set_min_content_width(0)
+    title_scroll.set_max_content_width(130)
+    title_scroll.set_propagate_natural_width(False)
+    title_scroll.set_hexpand(True)
+    title_scroll.set_child(title)
+    metadata.append(title_scroll)
     artists = Gtk.Label(label="")
     artists.set_xalign(0)
     artists.set_justify(Gtk.Justification.LEFT)
     artists.set_wrap(False)
     artists.set_single_line_mode(True)
-    artists.set_ellipsize(Pango.EllipsizeMode.END)
-    artists.set_hexpand(True)
+    artists.set_ellipsize(Pango.EllipsizeMode.NONE)
+    artists.set_hexpand(False)
     artists.add_css_class("music-player-artists")
-    metadata.append(artists)
-    metadata.set_size_request(130, -1)
+    artists_scroll = Gtk.ScrolledWindow()
+    artists_scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.NEVER)
+    artists_scroll.set_min_content_width(0)
+    artists_scroll.set_max_content_width(130)
+    artists_scroll.set_propagate_natural_width(False)
+    artists_scroll.set_hexpand(True)
+    artists_scroll.set_child(artists)
+    metadata.append(artists_scroll)
+    metadata.set_size_request(0, -1)
+    metadata.set_hexpand(True)
     heading.append(metadata)
 
     progress = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
@@ -147,7 +167,29 @@ def create_media_popover(
         "pending": 0,
         "seekable": False,
         "poll_id": 0,
+        "marquee_id": 0,
+        "marquee_offsets": {"title": 0.0, "artists": 0.0},
+        "marquee_directions": {"title": 1.0, "artists": 1.0},
     }
+
+    def _animate_metadata() -> bool:
+        for key, scroller in (("title", title_scroll), ("artists", artists_scroll)):
+            adjustment = scroller.get_hadjustment()
+            maximum = max(0.0, adjustment.get_upper() - adjustment.get_page_size())
+            if maximum <= 1.0:
+                state["marquee_offsets"][key] = 0.0
+                adjustment.set_value(0.0)
+                continue
+            offset = state["marquee_offsets"][key] + state["marquee_directions"][key] * 0.65
+            if offset >= maximum:
+                offset = maximum
+                state["marquee_directions"][key] = -1.0
+            elif offset <= 0.0:
+                offset = 0.0
+                state["marquee_directions"][key] = 1.0
+            state["marquee_offsets"][key] = offset
+            adjustment.set_value(offset)
+        return GLib.SOURCE_CONTINUE
 
     def send_seek() -> bool:
         state["pending"] = 0
@@ -253,6 +295,7 @@ def create_media_popover(
             return GLib.SOURCE_CONTINUE
 
         state["poll_id"] = GLib.timeout_add(500, _poll_open_popover)
+    state["marquee_id"] = GLib.timeout_add(35, _animate_metadata)
     popover.set_child(shell)
     popover.set_parent(anchor)
     anchor._kairos_media_popover = popover
@@ -262,7 +305,7 @@ def create_media_popover(
     key_ctrl.connect(
         "key-pressed",
         lambda _c, keyval, _kc, _st: (
-            popover.popdown() or True if keyval == Gdk.KEY_Escape else False
+            (popdown_popover(popover), True)[1] if keyval == Gdk.KEY_Escape else False
         ),
     )
     popover.add_controller(key_ctrl)
@@ -305,6 +348,9 @@ def create_media_popover(
         if state["poll_id"]:
             GLib.source_remove(state["poll_id"])
             state["poll_id"] = 0
+        if state["marquee_id"]:
+            GLib.source_remove(state["marquee_id"])
+            state["marquee_id"] = 0
         if player is not None and listener is not None:
             player.remove_listener(listener)
         if getattr(anchor, "_kairos_media_popover", None) is popup:
@@ -313,5 +359,5 @@ def create_media_popover(
 
     popover.connect("closed", on_closed)
     anchor.add_css_class("popover-open")
-    popover.popup()
+    popup_popover(popover)
     return popover

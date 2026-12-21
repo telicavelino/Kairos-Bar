@@ -1,7 +1,8 @@
 """Global theme management (Dark Mode / White Mode) with offline persistence.
 
-All popovers use solid, opaque backgrounds without RGBA transparency or blur.
-The main dock panel always remains solid black (#000000).
+Popovers use solid, opaque backgrounds. The top-level dock window remains
+transparent and the panel alone paints the selected background, allowing the
+optional Blur my Shell integration to composite a single translucent surface.
 """
 
 from __future__ import annotations
@@ -131,6 +132,7 @@ def build_theme_css(
     panel_background: str | None = None,
     panel_text: str | None = None,
     panel_muted: str | None = None,
+    popover_background: str | None = None,
 ) -> str:
     """Build the active GTK palette for the panel and every popover."""
     is_white = mode == THEME_WHITE
@@ -167,12 +169,18 @@ def build_theme_css(
     panel = panel_background or panel
     panel_text = panel_text or text
     panel_muted = panel_muted or muted
+    popover_surface = popover_background or popover
+    if popover_background:
+        bible_surface = popover_background
+        bible_inner = "transparent"
 
     return f"""
 /* Keep the dock window independent from desktop GTK theme decorations. */
 window.kairos-main-window,
 window.kairos-main-window.background {{
-    background-color: {panel};
+    /* The panel is the sole background painter. A second RGBA layer here
+       would composite twice and make the Blur my Shell effect look opaque. */
+    background-color: transparent;
     background-image: none;
     border: none;
     border-radius: 0;
@@ -209,9 +217,12 @@ popover.color-chooser-popover > contents,
 popover.kai-popover > contents {{
     min-width: 220px;
 }}
+popover.kairos-preferences-popover > contents,
+popover.module-popover > contents,
+popover.color-chooser-popover > contents,
 popover.kai-popover > contents,
 popover.music-player-popover > contents {{
-    background-color: {popover};
+    background-color: {popover_surface};
     background-image: none;
     color: {text};
     border: none;
@@ -221,7 +232,7 @@ popover.module-popover > arrow,
 popover.color-chooser-popover > arrow,
 popover.kai-popover > arrow,
 popover.music-player-popover > arrow {{
-    background-color: {popover};
+    background-color: {popover_surface};
     background-image: none;
     border: none;
 }}
@@ -294,7 +305,7 @@ popover.bible-popover viewport {{
 popover.bible-popover .bible-reader-box {{ background-color: {bible_inner}; }}
 
 .kai-dialog-card {{
-    background-color: {popover};
+    background-color: {popover_surface};
     border: none;
     border-radius: 12px;
     box-shadow: 0 10px 26px rgba(0, 0, 0, 0.28);
@@ -760,5 +771,118 @@ popover.module-popover button.flow-apply-btn:hover {{
 }}
 popover.module-popover button.flow-apply-btn:hover .flow-circle-indicator {{
     border-color: {accent};
+}}
+
+/* ── macOS-inspired Motion System (non-Kai) ──────────────────────────────── */
+.kairos-panel.kairos-panel-animated {{
+    opacity: 1;
+    transform: translateY(0);
+    transition: opacity 260ms cubic-bezier(0.22, 1.0, 0.36, 1.0),
+                transform 260ms cubic-bezier(0.22, 1.0, 0.36, 1.0),
+                background-color 180ms cubic-bezier(0.25, 0.1, 0.25, 1.0);
+}}
+.kairos-panel.kairos-panel-entering-bottom {{
+    opacity: 0;
+    transform: translateY(8px);
+}}
+.kairos-panel.kairos-panel-entering-top {{
+    opacity: 0;
+    transform: translateY(-8px);
+}}
+
+.kairos-panel button.taskbar-control image.toolbar-icon {{
+    transition: color 140ms cubic-bezier(0.22, 1.0, 0.36, 1.0),
+                transform 160ms cubic-bezier(0.22, 1.0, 0.36, 1.0),
+                opacity 110ms ease-out;
+}}
+.kairos-panel button.taskbar-control:not(:disabled):hover image.toolbar-icon {{
+    transform: scale(1.08) translateY(-1px);
+}}
+.kairos-panel button.taskbar-control:not(:disabled):active image.toolbar-icon {{
+    transform: scale(0.94);
+}}
+
+popover.kairos-animated-popover > contents {{
+    opacity: 1;
+    transform: translateY(0) scale(1);
+    transition: opacity 190ms cubic-bezier(0.22, 1.0, 0.36, 1.0),
+                transform 190ms cubic-bezier(0.22, 1.0, 0.36, 1.0);
+}}
+popover.kairos-animated-popover > arrow {{
+    opacity: 1;
+    transform: translateY(0);
+    transition: opacity 140ms cubic-bezier(0.22, 1.0, 0.36, 1.0),
+                transform 190ms cubic-bezier(0.22, 1.0, 0.36, 1.0);
+}}
+popover.kairos-animated-popover.kairos-origin-bottom > contents {{
+    transform-origin: 50% 100%;
+}}
+popover.kairos-animated-popover.kairos-origin-top > contents {{
+    transform-origin: 50% 0%;
+}}
+popover.kairos-animated-popover.kairos-origin-bottom.kairos-popover-entering > contents {{
+    opacity: 0;
+    transform: translateY(4px) scale(0.97);
+}}
+popover.kairos-animated-popover.kairos-origin-bottom.kairos-popover-entering > arrow {{
+    opacity: 0;
+    transform: translateY(4px);
+}}
+popover.kairos-animated-popover.kairos-origin-top.kairos-popover-entering > contents {{
+    opacity: 0;
+    transform: translateY(-4px) scale(0.97);
+}}
+popover.kairos-animated-popover.kairos-origin-top.kairos-popover-entering > arrow {{
+    opacity: 0;
+    transform: translateY(-4px);
+}}
+popover.kairos-animated-popover.kairos-popover-closing > contents {{
+    opacity: 0;
+    transition: opacity 140ms cubic-bezier(0.32, 0.0, 0.67, 0.0),
+                transform 140ms cubic-bezier(0.32, 0.0, 0.67, 0.0);
+}}
+popover.kairos-animated-popover.kairos-popover-closing > arrow {{
+    opacity: 0;
+    transition: opacity 100ms cubic-bezier(0.32, 0.0, 0.67, 0.0),
+                transform 140ms cubic-bezier(0.32, 0.0, 0.67, 0.0);
+}}
+popover.kairos-animated-popover.kairos-origin-bottom.kairos-popover-closing > contents {{
+    transform: translateY(4px) scale(0.97);
+}}
+popover.kairos-animated-popover.kairos-origin-bottom.kairos-popover-closing > arrow {{
+    transform: translateY(4px);
+}}
+popover.kairos-animated-popover.kairos-origin-top.kairos-popover-closing > contents {{
+    transform: translateY(-4px) scale(0.97);
+}}
+popover.kairos-animated-popover.kairos-origin-top.kairos-popover-closing > arrow {{
+    transform: translateY(-4px);
+}}
+
+popover.kairos-preferences-popover switch,
+popover.module-popover switch {{
+    transition: background-color 160ms cubic-bezier(0.22, 1.0, 0.36, 1.0);
+}}
+popover.kairos-preferences-popover switch > slider,
+popover.module-popover switch > slider {{
+    transition: background-color 160ms cubic-bezier(0.22, 1.0, 0.36, 1.0),
+                transform 160ms cubic-bezier(0.22, 1.0, 0.36, 1.0);
+}}
+popover.kairos-preferences-popover scale > trough > slider,
+popover.module-popover scale > trough > slider {{
+    transition: background-color 120ms ease,
+                transform 120ms cubic-bezier(0.22, 1.0, 0.36, 1.0);
+}}
+popover.kairos-preferences-popover scale:hover > trough > slider,
+popover.module-popover scale:hover > trough > slider {{
+    transform: scale(1.12);
+}}
+popover.module-popover .clipboard-entry-row,
+popover.module-popover .notes-list-row,
+popover.module-popover .flow-profile-row,
+popover.module-popover .reminder-row,
+popover.module-popover .holy-touch-card {{
+    transition: background-color 140ms cubic-bezier(0.22, 1.0, 0.36, 1.0),
+                color 140ms cubic-bezier(0.22, 1.0, 0.36, 1.0);
 }}
 """

@@ -490,10 +490,11 @@ class LIFBrain(Brain):
 
         self.trace = np.zeros(self.N)
 
-        onehot = np.zeros((self.N, len(self.pools)))
+        # Índice compacto neurônio -> pool; evita manter uma matriz one-hot
+        # densa (N x pools) apenas para agregar disparos.
+        self.neuron_pool = np.empty(self.N, dtype=np.intp)
         for i, p in enumerate(self.pools):
-            onehot[p["start"]:p["start"] + p["n"], i] = 1.0
-        self.onehot = onehot
+            self.neuron_pool[p["start"]:p["start"] + p["n"]] = i
         self.pool_sizes = np.array([p["n"] for p in self.pools], dtype=float)
         self.pool_counts = np.zeros(len(self.pools))
         self.pool_rate = np.zeros(len(self.pools))
@@ -548,12 +549,20 @@ class LIFBrain(Brain):
             sl = slice(p["start"], p["start"] + p["n"])
             self.s_prob[sl] = self.s_rate[sl] * level * 0.001
 
+    def _synaptic_drive(self):
+        """Calcula a entrada sináptica usando apenas neurônios pré-sinápticos ativos."""
+        active = np.flatnonzero(self.spikes)
+        if active.size == 0:
+            return np.zeros(self.Nl, dtype=self.W_lif.dtype)
+        gains = self.pre_gain[active]
+        return (self.spikes[active] * gains) @ self.W_lif[active, :]
+
     def _substep(self):
         """Um passo de 1 ms da rede: integra as entradas, dispara os neurônios que passaram do limiar e atualiza a habituação."""
         rng = self.rng
         Ns = self.Ns
 
-        drive = (self.spikes * self.pre_gain) @ self.W_lif
+        drive = self._synaptic_drive()
 
         v = self.v
         v *= self.decay
@@ -582,7 +591,11 @@ class LIFBrain(Brain):
 
         self.trace *= TRACE_DECAY
         self.trace[self.spikes > 0] = 1.0
-        self.pool_counts += self.spikes @ self.onehot
+        active = np.flatnonzero(self.spikes)
+        if active.size:
+            self.pool_counts += np.bincount(
+                self.neuron_pool[active], minlength=len(self.pools)
+            )
 
     def step(self, dt_ms):
         """Avança a rede `dt_ms` milissegundos (em passos de 1 ms, no máximo 400 por chamada)."""

@@ -10,6 +10,7 @@ gi.require_version("Gtk", "4.0")
 gi.require_version("Pango", "1.0")
 from gi.repository import GLib, Gtk, Pango
 
+from kairos_bar.core.motion import configure_stack
 from kairos_bar.core.notes import Note, NotesStore
 from kairos_bar.core.theme import THEME_WHITE
 
@@ -175,7 +176,7 @@ class NotesPopoverController:
         # ── Stack: editor | list ─────────────────────────────────────────────
         self._stack = Gtk.Stack()
         self._stack.set_transition_type(Gtk.StackTransitionType.CROSSFADE)
-        self._stack.set_transition_duration(140)
+        configure_stack(self._stack)
         self._stack.set_hhomogeneous(True)
         self._stack.set_vhomogeneous(False)
 

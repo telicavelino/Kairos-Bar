@@ -20,6 +20,8 @@ class KaiStimuli:
         self._poke_until = 0.0
         self._poke_intensity = 0.0
         self._dragging_file = False
+        self._inappropriate_intensity = 0.0
+        self._inappropriate_final = False
 
     def record_click(self, *, now: float | None = None, intensity: float = 1.0) -> None:
         """Record one real click on Kai as a short ``POKE`` pulse."""
@@ -39,6 +41,17 @@ class KaiStimuli:
         """Reflect whether GTK currently reports a file dragged over Kai."""
         self._dragging_file = bool(active)
 
+    def set_inappropriate_content(self, intensity: float) -> None:
+        """Set the sustained neural input for confirmed inappropriate content."""
+        value = float(intensity)
+        if not math.isfinite(value):
+            raise ValueError("stimulus intensity must be finite")
+        self._inappropriate_intensity = min(1.0, max(0.0, value))
+
+    def set_inappropriate_content_final(self, active: bool) -> None:
+        """Activate the final neural cue that selects the SAD motor."""
+        self._inappropriate_final = bool(active)
+
     def snapshot(self, *, now: float | None = None) -> dict[str, float]:
         """Return only active, observed channels; absent events remain absent."""
         timestamp = time.monotonic() if now is None else float(now)
@@ -52,6 +65,10 @@ class KaiStimuli:
             self._poke_intensity = 0.0
         if self._dragging_file:
             result["DRAG"] = 1.0
+        if self._inappropriate_final:
+            result["LONELY"] = 1.0
+        elif self._inappropriate_intensity > 0.0:
+            result["LONELY"] = self._inappropriate_intensity
         return result
 
     def reset(self) -> None:
@@ -59,3 +76,5 @@ class KaiStimuli:
         self._poke_until = 0.0
         self._poke_intensity = 0.0
         self._dragging_file = False
+        self._inappropriate_intensity = 0.0
+        self._inappropriate_final = False

@@ -560,7 +560,7 @@ class WindowManager:
         class XClassHint(ctypes.Structure):
             _fields_ = [("res_name", ctypes.c_char_p), ("res_class", ctypes.c_char_p)]
 
-        class_hint = XClassHint(b"kairos-bar", b"KairosBar")
+        class_hint = XClassHint(b"kairos-bar-synapse", b"KairosBarSynapse")
         xlib.XSetClassHint(xdisplay, xid, ctypes.byref(class_hint))
 
     @classmethod

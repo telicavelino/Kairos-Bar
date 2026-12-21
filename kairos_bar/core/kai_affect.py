@@ -20,7 +20,6 @@ MOTOR_AFFECT_VECTORS: dict[str, tuple[float, float]] = {
     "SAD": (-0.9, -0.6),
     "SETTLE": (0.6, -0.45),
     "DROWSE": (0.0, -0.8),
-    "WATCH": (0.0, 0.3),
     "WANDER": (0.25, 0.55),
 }
 

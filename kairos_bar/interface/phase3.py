@@ -25,6 +25,7 @@ gi.require_version("Pango", "1.0")
 from gi.repository import Gdk, GdkPixbuf, Gio, GLib, Gtk, Pango
 
 from kairos_bar.core.mpris import MprisPlayer
+from kairos_bar.core.motion import is_popover_open, popdown_popover, popup_popover
 from kairos_bar.core.timer import format_duration
 from kairos_bar.core.xdg_paths import app_cache_path
 from kairos_bar.interface.popover_state import track_popover_anchor_state
@@ -62,11 +63,11 @@ def make_module_popover(
 ) -> Gtk.Popover:
     current = getattr(button, "_kairos_module_popover", None)
     if current is not None:
-        if current.get_visible():
-            current.popdown()
+        if is_popover_open(current):
+            popdown_popover(current)
             return current
-        if module == "clipboard":
-            current.popup()
+        if module == "clipboard" or current.get_visible():
+            popup_popover(current)
             return current
     popover = Gtk.Popover()
     popover.set_autohide(True)
@@ -154,7 +155,7 @@ def make_module_popover(
     key_ctrl.connect(
         "key-pressed",
         lambda _c, keyval, _kc, _st: (
-            popover.popdown() or True if keyval == Gdk.KEY_Escape else False
+            (popdown_popover(popover), True)[1] if keyval == Gdk.KEY_Escape else False
         ),
     )
     key_ctrl.set_propagation_phase(Gtk.PropagationPhase.CAPTURE)
@@ -182,7 +183,7 @@ def make_module_popover(
 
     popover.connect("closed", on_closed)
     button.add_css_class("popover-open")
-    popover.popup()
+    popup_popover(popover)
     if module == "bible":
         # A Bible session only counts as reading after three uninterrupted
         # minutes with the Bible popover open.

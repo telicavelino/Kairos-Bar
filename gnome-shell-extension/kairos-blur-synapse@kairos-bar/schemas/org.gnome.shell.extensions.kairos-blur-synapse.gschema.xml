@@ -1,0 +1,100 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<schemalist gettext-domain="kairos-blur-synapse@kairos-bar">
+  <schema id="org.gnome.shell.extensions.kairos-blur-synapse" path="/org/gnome/shell/extensions/kairos-blur-synapse/">
+    <key name="global-enabled" type="b">
+      <default>true</default>
+      <summary>Global blur master switch</summary>
+      <description>Master switch controlled by Kairos Bar without altering individual bar or popover settings.</description>
+    </key>
+
+    <!-- Main bar settings -->
+    <key name="bar-enabled" type="b">
+      <default>true</default>
+      <summary>Enable blur on main bar</summary>
+    </key>
+    <key name="bar-style" type="s">
+      <choices>
+        <choice value="blur"/>
+        <choice value="liquid_glass"/>
+      </choices>
+      <default>'blur'</default>
+      <summary>Main bar background effect style</summary>
+    </key>
+    <key name="bar-sigma" type="i">
+      <range min="4" max="100"/>
+      <default>30</default>
+      <summary>Main bar blur intensity</summary>
+    </key>
+    <key name="bar-brightness" type="d">
+      <range min="0.2" max="1.0"/>
+      <default>1.0</default>
+      <summary>Main bar backdrop brightness</summary>
+    </key>
+    <key name="bar-refraction" type="d">
+      <range min="0.0" max="1.5"/>
+      <default>0.90</default>
+      <summary>Main bar Liquid Glass refraction strength</summary>
+    </key>
+    <key name="bar-noise" type="d">
+      <range min="0.0" max="0.30"/>
+      <default>0.06</default>
+      <summary>Main bar Liquid Glass noise amount</summary>
+    </key>
+    <key name="bar-tint-opacity" type="i">
+      <range min="0" max="100"/>
+      <default>0</default>
+      <summary>Main bar tint opacity</summary>
+    </key>
+    <key name="bar-tint-color" type="s">
+      <default>'#000000'</default>
+      <summary>Main bar tint color</summary>
+    </key>
+
+    <!-- Popover settings -->
+    <key name="popovers-enabled" type="b">
+      <default>true</default>
+      <summary>Enable blur on popovers</summary>
+    </key>
+    <key name="popovers-style" type="s">
+      <choices>
+        <choice value="blur"/>
+        <choice value="liquid_glass"/>
+      </choices>
+      <default>'blur'</default>
+      <summary>Popovers background effect style</summary>
+    </key>
+    <key name="popovers-sigma" type="i">
+      <range min="4" max="100"/>
+      <default>24</default>
+      <summary>Popovers blur intensity</summary>
+    </key>
+    <key name="popovers-brightness" type="d">
+      <range min="0.2" max="1.0"/>
+      <default>1.0</default>
+      <summary>Popovers backdrop brightness</summary>
+    </key>
+    <key name="popovers-refraction" type="d">
+      <range min="0.0" max="1.5"/>
+      <default>0.90</default>
+      <summary>Popovers Liquid Glass refraction strength</summary>
+    </key>
+    <key name="popovers-noise" type="d">
+      <range min="0.0" max="0.30"/>
+      <default>0.06</default>
+      <summary>Popovers Liquid Glass noise amount</summary>
+    </key>
+    <key name="popovers-tint-opacity" type="i">
+      <range min="0" max="100"/>
+      <default>0</default>
+      <summary>Popover tint opacity, synchronized with Kairos Bar preferences</summary>
+    </key>
+    <key name="popovers-tint-color" type="s">
+      <default>''</default>
+      <summary>Popover tint color, synchronized with Kairos Bar preferences</summary>
+    </key>
+    <key name="popovers-tint-configured" type="b">
+      <default>false</default>
+      <summary>Whether popover tint preferences have been explicitly configured</summary>
+    </key>
+  </schema>
+</schemalist>

@@ -32,5 +32,8 @@ namespaces = false
 "kairos_bar.interface" = ["styles/*.css"]
 
 [tool.setuptools.data-files]
-"share/applications" = ["data/app.kairos.bar.desktop"]
+"share/applications" = ["data/app.kairos.bar.synapse.desktop"]
 "share/icons/hicolor/scalable/apps" = ["assets/app.kairos.bar.svg"]
+"share/kairos-bar/browser-extension/chromium" = ["browser-extension/chromium/manifest.json", "browser-extension/chromium/background.js"]
+"share/kairos-bar/browser-extension/firefox" = ["browser-extension/firefox/manifest.json", "browser-extension/firefox/background.js"]
+"share/kairos-bar/tools" = ["tools/kairos_browser_host.py", "tools/install_browser_native_host.py"]

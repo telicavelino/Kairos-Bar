@@ -106,6 +106,8 @@ class KaiPopover(Gtk.Popover):
         )
         self._current_op_id: str | None = None
         self._output_dir = _DEFAULT_OUTPUT_DIR
+        self._conversion_woke_kai = False
+        self._conversion_wake_source_id = 0
 
         # Configuração base
         self.add_css_class("kai-popover")
@@ -184,6 +186,14 @@ class KaiPopover(Gtk.Popover):
         Deve ser chamado após um drop compatível.
         """
         self._files = files
+        compatible = [info for info in files if info.is_compatible]
+        has_output_formats = bool(self._compute_available_formats(compatible))
+        if has_output_formats and hasattr(self._kai, "begin_conversion_wake"):
+            self._conversion_woke_kai = self._kai.begin_conversion_wake()
+            if self._conversion_woke_kai and hasattr(self._kai, "animator"):
+                # Brief open-mouth wake reaction on file arrival. Its own
+                # timeout closes the mouth while the user chooses the format.
+                self._kai.animator.trigger_mouth_test(650)
         self._refresh_files_page()
         self._stack.set_visible_child_name("files")
         self._present_and_popup()
@@ -202,6 +212,7 @@ class KaiPopover(Gtk.Popover):
 
     def shutdown(self) -> None:
         """Stop queued and active conversions when the owning window closes."""
+        self._finish_conversion_wake()
         self._manager.shutdown()
 
     def _on_popover_closed(self, _popover: Gtk.Popover) -> None:
@@ -209,6 +220,11 @@ class KaiPopover(Gtk.Popover):
         # user dismisses it without starting an operation, release that hold.
         if getattr(self._kai, "movement", None) is not None:
             self._kai.release_movement("receive")
+        # Dismissing the format chooser before starting conversion must put
+        # Kai back to his scheduled sleep state. Active conversions keep the
+        # temporary wake until their result/cancel path finishes.
+        if not self._manager.has_active:
+            self._finish_conversion_wake()
 
     def _present_and_popup(self) -> None:
         """Garante foco na janela dock em X11 antes de abrir o popover."""
@@ -567,8 +583,13 @@ class KaiPopover(Gtk.Popover):
         if not compatible:
             return
 
+        # The temporary wake (when needed) already began on file arrival,
+        # before the format chooser was shown. Processing itself stays closed-mouth.
         if hasattr(self._kai, "animator"):
-            self._kai.animator.begin_file_processing()
+            # The wake reaction is separate from file processing. Once the
+            # format has been chosen and processing begins, Kai keeps his
+            # mouth closed for the entire conversion, including result wait.
+            self._kai.animator.begin_file_processing(mouth_open=False)
         if hasattr(self._kai, "hold_movement"):
             self._kai.hold_movement("processing")
 
@@ -589,6 +610,7 @@ class KaiPopover(Gtk.Popover):
 
     def _on_cancel_clicked(self, _button: Gtk.Button) -> None:
         self._manager.cancel_current()
+        self._finish_conversion_wake()
         if hasattr(self._kai, "animator"):
             self._kai.animator.end_file_processing()
         if hasattr(self._kai, "release_movement"):
@@ -651,10 +673,16 @@ class KaiPopover(Gtk.Popover):
                 )
             self._stack.set_visible_child_name("done")
             if hasattr(self._kai, "animator"):
-                self._kai.animator.trigger_mouth_test(1000)
+                # For a conversion that woke Kai from natural sleep, releasing
+                # the processing visual closes his mouth as soon as the result
+                # arrives. Keep the existing completion-mouth animation for
+                # conversions performed while Kai was already awake.
+                if not self._conversion_woke_kai:
+                    self._kai.animator.trigger_mouth_test(1000)
                 self._kai.animator.end_file_processing()
             if hasattr(self._kai, "release_movement"):
                 self._kai.release_movement("processing")
+            self._schedule_conversion_wake_finish(1_050)
         else:
             # Nenhum com sucesso — mostrar erro
             failed = [op for op in ops if op.status == KaiOperationStatus.FAILED]
@@ -665,6 +693,7 @@ class KaiPopover(Gtk.Popover):
                 self._kai.animator.end_file_processing()
             if hasattr(self._kai, "release_movement"):
                 self._kai.release_movement("processing")
+            self._schedule_conversion_wake_finish(1_250)
 
     def _on_operation_error(self, op_id: str, message: str) -> None:
         ops = self._manager.operations
@@ -687,6 +716,31 @@ class KaiPopover(Gtk.Popover):
                 self._kai.animator.end_file_processing()
             if hasattr(self._kai, "release_movement"):
                 self._kai.release_movement("processing")
+            self._schedule_conversion_wake_finish(1_250)
+
+    def _schedule_conversion_wake_finish(self, delay_ms: int) -> None:
+        if not self._conversion_woke_kai:
+            return
+        if self._conversion_wake_source_id:
+            GLib.source_remove(self._conversion_wake_source_id)
+        self._conversion_wake_source_id = GLib.timeout_add(
+            max(1, int(delay_ms)), self._on_conversion_wake_timeout
+        )
+
+    def _on_conversion_wake_timeout(self) -> bool:
+        self._conversion_wake_source_id = 0
+        self._finish_conversion_wake()
+        return GLib.SOURCE_REMOVE
+
+    def _finish_conversion_wake(self) -> bool:
+        if self._conversion_wake_source_id:
+            GLib.source_remove(self._conversion_wake_source_id)
+            self._conversion_wake_source_id = 0
+        if self._conversion_woke_kai:
+            self._conversion_woke_kai = False
+            if hasattr(self._kai, "end_conversion_wake"):
+                self._kai.end_conversion_wake()
+        return GLib.SOURCE_REMOVE
 
     # ------------------------------------------------------------------
     # Transições de estado

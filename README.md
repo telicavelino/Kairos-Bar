@@ -49,7 +49,7 @@ validar a distribuição. A integração do Desktop Entry dentro de um virtualen
 também não está validada; a instalação de sistema deve ser fornecida por um
 pacote Linux nativo.
 
-O identificador GTK/GApplication é `app.kairos.bar`. Preferências, dados e
+O identificador GTK/GApplication é `app.kairos.bar.synapse`, distinto da edição Kairos Bar normal. Preferências, dados e
 cache seguem `XDG_CONFIG_HOME`, `XDG_DATA_HOME` e `XDG_CACHE_HOME`, com os
 defaults padrão XDG. Na primeira utilização com caminhos personalizados, os
 dados existentes nos caminhos antigos são copiados sem apagar a origem.
@@ -71,9 +71,12 @@ opaco e pode ser escolhida com opacidade no seletor ou introduzida em HEX
 opacas. Altura, tamanho dos ícones e comprimento são ajustáveis em tempo real e
 persistem após reiniciar. Os ícones são limitados pela altura útil da barra; o
 comprimento é limitado pelo espaço mínimo necessário ao conteúdo. Os botões da
-barra são transparentes. A integração de Glassmorphism/blur foi abandonada
-conforme decisão do utilizador; o modo de fundo configurável usa RGBA e não é
-apresentado como blur.
+barra são transparentes. A integração opcional com Blur my Shell usa o blur de
+aplicações do próprio GNOME Shell. Nas Preferências é possível ativar/desativar
+a integração e ajustar a opacidade do fundo (40–100%). Apenas `.kairos-panel`
+pinta o fundo; a janela GTK permanece transparente para evitar dupla composição
+RGBA. Popovers, ícones, texto e Kai mantêm a identidade visual original. A
+integração é descrita em [`docs/blur-my-shell-integration.md`](docs/blur-my-shell-integration.md).
 
 A localização predefinida das conversões usa o diretório `Documents` anunciado
 por GLib (`Documents/Kairos Bar/Conversions`). Se o ambiente não anunciar esse
@@ -88,7 +91,7 @@ protocolos detetados e os limites de cada ambiente estão em
 ## Plano de implementação
 
 1. **Fundação:** aplicação GTK, janela adaptável, posicionamento X11, relógio e preferências persistentes — concluída.
-2. **Interface:** CSS, cor de fundo RGBA configurável, ícones Lucide, tooltips, popovers e transições; Glassmorphism/blur foi abandonado por decisão do utilizador — implementação atualizada, validação gráfica pendente.
+2. **Interface:** CSS, cor de fundo RGBA configurável, ícones Lucide, tooltips, popovers e transições; integração opcional com Blur my Shell sem dependência obrigatória — implementação inicial concluída, validação gráfica pendente.
 3. **Ferramentas:** implementação presente no código — controlos MPRIS, conversões, histórico de cores, timer/Pomodoro e histórico de clipboard. A pipeta do ecrã solicita a captura de um pixel através de `org.freedesktop.portal.Screenshot.PickColor`; necessita de um backend XDG Desktop Portal que implemente esse método. Sem suporte do portal, a captura informa o erro e não simula a seleção.
 4. **Produtividade:** implementação presente no código para notificações agendadas, pesquisa de aplicações e ficheiros, calculadora e conversores básicos. A presença destas funções no código não comprova a integração em todos os ambientes Linux.
 5. **Kairos Flow:** perfis de módulos com aplicação manual e sugestões contextuais X11 opcionais — implementação inicial concluída; validação gráfica pendente.

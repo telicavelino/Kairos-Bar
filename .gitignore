@@ -47,3 +47,6 @@ Thumbs.db
 *~
 *.swp
 *.swo
+
+# Local GGUF model weights (large runtime assets; do not commit)
+/models/**/*.gguf
