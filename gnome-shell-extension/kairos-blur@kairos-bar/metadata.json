@@ -1,0 +1,11 @@
+{
+  "uuid": "kairos-blur@kairos-bar",
+  "name": "Kairos Blur",
+  "description": "Applies live Blur or Liquid Glass backdrop effects independently to Kairos Bar and its popovers on GNOME Shell 46 (adapted from Blur my Shell, GPLv3).",
+  "settings-schema": "org.gnome.shell.extensions.kairos-blur",
+  "shell-version": [
+    "46"
+  ],
+  "version": 3,
+  "url": "https://github.com/telicavelino/Kairos-Bar/tree/main/gnome-shell-extension/kairos-blur@kairos-bar"
+}

@@ -1,0 +1,11 @@
+{
+  "uuid": "kairos-blur-synapse@kairos-bar",
+  "name": "Kairos Blur — Synapse",
+  "description": "Applies live Blur or Liquid Glass backdrop effects independently to Kairos Bar and its popovers on GNOME Shell 46 (adapted from Blur my Shell, GPLv3).",
+  "settings-schema": "org.gnome.shell.extensions.kairos-blur-synapse",
+  "shell-version": [
+    "46"
+  ],
+  "version": 4,
+  "url": "https://github.com/telicavelino/Kairos-Bar/tree/main/gnome-shell-extension/kairos-blur-synapse@kairos-bar"
+}
