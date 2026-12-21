@@ -141,3 +141,13 @@ A análise da origem do núcleo neural considerado para integração está em
 Ao redistribuir código objeto do Kairos-Bar, disponibilize o Código-Fonte
 Correspondente da versão distribuída por um dos meios previstos na secção 6
 da GPLv3. Preserve os avisos de licença e as atribuições dos recursos incluídos.
+
+### Windows browser extension
+
+The expanded browser extension is in browser-extension/. On Windows, install it
+in the browser, note its Chromium extension ID, then run
+python tools/windows/install_browser_native_host.py --chromium-extension-id ID
+(or add --firefox for Firefox). The native host stores only local category,
+hostname and event metadata. The shared host writes separate cache records for
+KB and KBS. Safe Browsing remains disabled unless explicitly enabled in app
+settings.

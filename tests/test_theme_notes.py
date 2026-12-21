@@ -393,8 +393,16 @@ class NotesPopoverGtkTests(unittest.TestCase):
                 text_colors.append((dark_color.red, dark_color.green, dark_color.blue))
                 provider.load_from_string(build_theme_css("white"))
                 controller.apply_theme("white")
-                white_color = controller.root.get_color()
-                text_colors.append((white_color.red, white_color.green, white_color.blue))
+
+                # CSS provider reload invalidates GTK style state. Read the
+                # computed color on the next main-loop turn rather than
+                # immediately observing the previous theme's cached color.
+                def capture_white_color():
+                    white_color = controller.root.get_color()
+                    text_colors.append((white_color.red, white_color.green, white_color.blue))
+                    return GLib.SOURCE_REMOVE
+
+                GLib.timeout_add(32, capture_white_color)
                 GLib.timeout_add(100, close_popover)
                 return GLib.SOURCE_REMOVE
 
