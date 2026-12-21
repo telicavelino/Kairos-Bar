@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Kairos Bar — Productivity dock &amp; interactive desktop companion</title>
-  <meta name="description" content="Kairos Bar is a free, open-source desktop productivity dock with an interactive companion called Kai. Available for Linux and as a Windows KB (Standard) Alpha release.">
+  <meta name="description" content="Kairos Bar is a free, open-source desktop productivity dock with an interactive companion called Kai. KB (Standard) and KBS (Synapse) editions are available for Linux and Windows; Windows builds are Alpha.">
   <meta name="theme-color" content="#0D100F">
   <meta name="color-scheme" content="dark">
   <link rel="canonical" href="https://telicavelino.github.io/Kairos-Bar/">
@@ -20,7 +20,7 @@
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Kairos Bar">
   <meta property="og:title" content="Kairos Bar — Make room for what matters.">
-  <meta property="og:description" content="A free, open-source productivity dock with an interactive companion. Linux release and Windows KB (Standard) Alpha preview.">
+  <meta property="og:description" content="A free, open-source productivity dock with an interactive companion. Linux and Windows support KB (Standard) and KBS (Synapse); Windows builds are Alpha.">
   <meta property="og:url" content="https://telicavelino.github.io/Kairos-Bar/">
   <meta property="og:image" content="https://telicavelino.github.io/Kairos-Bar/assets/og-image.png">
   <meta property="og:image:width" content="1200">
@@ -30,7 +30,7 @@
   <meta property="og:locale:alternate" content="pt_PT">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="Kairos Bar — Make room for what matters.">
-  <meta name="twitter:description" content="A free, open-source productivity dock with an interactive companion. Linux release and Windows KB (Standard) Alpha preview.">
+  <meta name="twitter:description" content="A free, open-source productivity dock with an interactive companion. Linux and Windows support KB (Standard) and KBS (Synapse); Windows builds are Alpha.">
   <meta name="twitter:image" content="https://telicavelino.github.io/Kairos-Bar/assets/og-image.png">
 
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -45,11 +45,11 @@
     "@type": "SoftwareApplication",
     "name": "Kairos Bar",
     "alternateName": ["KB", "Kairos Bar Standard", "KBS", "Kairos Bar Synapse"],
-    "description": "Kairos Bar is a desktop productivity dock with an interactive companion called Kai. Linux supports the KB and KBS editions; the Windows Alpha release supports KB (Standard) only.",
+    "description": "Kairos Bar is a desktop productivity dock with an interactive companion called Kai. Linux and Windows support both KB (Standard) and KBS (Synapse) editions. Windows builds are Alpha; the current public Windows ZIP contains KB only.",
     "applicationCategory": "UtilitiesApplication",
     "applicationSubCategory": "Desktop productivity",
     "operatingSystem": "Linux, Windows",
-    "softwareVersion": "Linux 1.7.0-beta4; Windows KB 0.1.7a1 (Alpha)",
+    "softwareVersion": "Linux 1.7.0-beta4; Windows KB and KBS 0.1.7a1 (Alpha)",
     "license": "https://www.gnu.org/licenses/gpl-3.0.html",
     "url": "https://telicavelino.github.io/Kairos-Bar/",
     "downloadUrl": "https://github.com/telicavelino/Kairos-Bar/releases",
@@ -303,8 +303,8 @@
         <div class="synapse-copy reveal">
           <p class="eyebrow"><span class="badge" data-i18n="badge.kbs">KBS only</span></p>
           <h2 id="synapse-title" data-i18n="f.syn.t">Synapse — Local AI Conversation</h2>
-          <p class="lead" data-i18n="f.syn.d">Talk to Kai through a conversation layer driven by a language model that runs locally on your machine. Available only in the Synapse edition on Linux.</p>
-          <p class="synapse-note"><svg class="i"><use href="#i-alert"/></svg><span data-i18n="f.syn.n">Synapse is currently available on Linux only. It is not included in the Windows Alpha release.</span></p>
+          <p class="lead" data-i18n="f.syn.d">Talk to Kai through a conversation layer driven by a language model that runs locally on your machine. Available in the KBS edition for Linux and Windows.</p>
+          <p class="synapse-note"><svg class="i"><use href="#i-alert"/></svg><span data-i18n="f.syn.n">Synapse is available in KBS for both Linux and Windows. The Windows KBS project is a separate Alpha build and is not included in the currently published KB ZIP.</span></p>
         </div>
         <div class="synapse-mark reveal" aria-hidden="true">KBS</div>
       </div>
@@ -370,7 +370,7 @@
 
           <article class="platform platform-win reveal">
             <h3 class="display-os">Windows <span class="badge badge-warn" data-i18n="pl.win.badge">Alpha</span></h3>
-            <p class="plat-lead" data-i18n="pl.win.d">The Windows version is in Alpha and supports the Standard (KB) edition only. Synapse (KBS) is not available on Windows. Some features may be incomplete or unstable.</p>
+            <p class="plat-lead" data-i18n="pl.win.d">Both Windows editions are available in Alpha: KB (Standard) and KBS (Synapse), which includes local AI conversation. The KBS Windows project is a separate build; its ZIP is not yet included in the public release. Native Windows 11 validation remains incomplete.</p>
             <p class="muted" data-i18n="pl.win.n">Validation is still limited, so expect rough edges and treat it as a preview for testing and feedback.</p>
           </article>
         </div>
@@ -398,9 +398,9 @@
           <div class="dl-row reveal">
             <div>
               <h3>Windows <span class="badge badge-warn" data-i18n="pl.win.badge">Alpha</span></h3>
-              <p class="muted"><span data-i18n="dl.linux.v">Version</span> 0.1.7a1 · <span data-i18n="dl.win.d">KB only · Alpha</span></p>
+              <p class="muted"><span data-i18n="dl.linux.v">Version</span> 0.1.7a1 · <span data-i18n="dl.win.d">KB ZIP available · KBS Windows Alpha package pending</span></p>
             </div>
-            <a class="btn btn-ghost" href="https://github.com/telicavelino/Kairos-Bar/releases/tag/v0.1.7a1" rel="noopener"><svg class="i"><use href="#i-download"/></svg><span data-i18n="dl.win.cta">Download for Windows</span></a>
+            <a class="btn btn-ghost" href="https://github.com/telicavelino/Kairos-Bar/releases/tag/v0.1.7a1" rel="noopener"><svg class="i"><use href="#i-download"/></svg><span data-i18n="dl.win.cta">Download KB for Windows</span></a>
           </div>
         </div>
       </div>
@@ -429,7 +429,7 @@
           </details>
           <details>
             <summary><span data-i18n="faq.q4">Which operating systems are supported?</span><svg class="i"><use href="#i-plus"/></svg></summary>
-            <p data-i18n="faq.a4">Linux is the main platform, with DEB releases for Ubuntu Noble. A Windows Alpha preview is also available for the Standard (KB) edition only. Synapse (KBS) is not available on Windows. Features may be incomplete or unstable while compatibility is still being validated.</p>
+            <p data-i18n="faq.a4">Linux is the main platform, with DEB releases for Ubuntu Noble. Both KB (Standard) and KBS (Synapse) have Windows Alpha implementations. The Windows KBS project is separate and its ZIP is not yet attached to the public release; the current Windows download contains KB only. Native Windows compatibility is still being validated.</p>
           </details>
           <details>
             <summary><span data-i18n="faq.q5">Is Kairos Bar open source?</span><svg class="i"><use href="#i-plus"/></svg></summary>

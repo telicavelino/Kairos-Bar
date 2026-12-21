@@ -63,8 +63,8 @@
     "f.cust.d": "As definições aplicam-se em tempo real e mantêm-se entre sessões. Os dados e a configuração seguem as pastas XDG padrão, sem nada escondido em locais estranhos.",
     "f.syn.t": "Synapse — conversa com IA local",
     "badge.kbs": "Só no KBS",
-    "f.syn.d": "Converse com o Kai através de uma camada de conversação alimentada por um modelo de linguagem executado localmente no seu computador. Disponível apenas na edição Synapse.",
-    "f.syn.n": "O Synapse está atualmente disponível apenas no Linux. Não está incluído na versão Alpha para Windows.",
+    "f.syn.d": "Converse com o Kai através de uma camada de conversação alimentada por um modelo de linguagem executado localmente no seu computador. Disponível na edição KBS para Linux e Windows.",
+    "f.syn.n": "O Synapse está disponível no KBS para Linux e Windows. O projeto KBS para Windows é uma build Alpha separada e ainda não está incluído no ZIP KB atualmente publicado.",
 
     "ed.eyebrow": "Edições",
     "ed.title": "Duas edições. Uma diferença.",
@@ -90,7 +90,7 @@
     "pl.linux.n": "A dock depende de funcionalidades do gestor de janelas que variam entre ambientes de trabalho. Foi pensada para sessões X11; em Wayland o comportamento depende do compositor, e o GNOME em Wayland recorre ao XWayland quando está disponível. A validação ainda está em curso, por isso o suporte entre distribuições não está garantido.",
     "pl.linux.link": "Ler as notas de compatibilidade",
     "pl.win.badge": "Alpha",
-    "pl.win.d": "A versão para Windows está em Alpha e suporta apenas a edição Standard (KB). O Synapse (KBS) não está disponível no Windows. Algumas funcionalidades podem estar incompletas ou instáveis.",
+    "pl.win.d": "As duas edições para Windows estão disponíveis em Alpha: KB (Standard) e KBS (Synapse), que inclui conversação com IA local. O projeto KBS para Windows é uma build separada; o seu ZIP ainda não foi publicado. A validação nativa no Windows 11 continua pendente.",
     "pl.win.n": "A validação ainda é limitada; conte com arestas por limar e trate-a como uma pré-visualização para testes e feedback.",
 
     "dl.eyebrow": "Transferências",
@@ -99,8 +99,8 @@
     "dl.linux.v": "Versão",
     "dl.linux.d": "DEB para Ubuntu Noble",
     "dl.linux.cta": "Transferir para Linux",
-    "dl.win.d": "Apenas KB · Alpha",
-    "dl.win.cta": "Transferir para Windows",
+    "dl.win.d": "ZIP KB disponível · pacote KBS Windows Alpha pendente",
+    "dl.win.cta": "Transferir KB para Windows",
     "dl.all": "Ver todas as versões",
 
     "faq.eyebrow": "FAQ",
@@ -112,7 +112,7 @@
     "faq.q3": "O Synapse funciona localmente?",
     "faq.a3": "Sim. O Synapse assenta num modelo de linguagem executado no seu próprio computador. Faz parte apenas da edição KBS.",
     "faq.q4": "Que sistemas operativos são suportados?",
-    "faq.a4": "O Linux é a plataforma principal, com versões DEB para Ubuntu Noble. Existe também uma versão Alpha para Windows apenas da edição Standard (KB). O Synapse (KBS) não está disponível no Windows. Por estar em Alpha, pode ter funcionalidades incompletas ou instáveis; a compatibilidade ainda está a ser validada.",
+    "faq.a4": "O Linux é a plataforma principal, com versões DEB para Ubuntu Noble. As edições KB (Standard) e KBS (Synapse) têm implementações Alpha para Windows. O projeto KBS para Windows é separado e o seu ZIP ainda não está anexado ao release público; a transferência Windows atualmente disponível contém apenas o KB. A compatibilidade nativa com Windows ainda está a ser validada.",
     "faq.q5": "O Kairos Bar é de código aberto?",
     "faq.a5": "Sim. É distribuído sob a Licença Pública Geral GNU, versão 3 ou posterior (GPL-3.0-or-later), e o código-fonte está no GitHub.",
     "faq.q6": "Como posso reportar um erro?",
@@ -124,7 +124,7 @@
     "ft.license": "Licença",
 
     "meta.title": "Kairos Bar — Dock de produtividade e companheiro interativo",
-    "meta.desc": "O Kairos Bar é uma dock de produtividade gratuita e de código aberto, com um companheiro interativo chamado Kai. Disponível para Linux e como versão Alpha KB (Standard) no Windows."
+    "meta.desc": "O Kairos Bar é uma dock de produtividade gratuita e de código aberto, com um companheiro interativo chamado Kai. As edições KB e KBS estão disponíveis para Linux e Windows; as versões Windows estão em Alpha."
   };
 
   var EN_META = {
@@ -180,11 +180,11 @@
     setMeta('meta[property="og:title"]', "content", isPt ? "Kairos Bar — Dê espaço ao que importa." : "Kairos Bar — Make room for what matters.");
     setMeta('meta[name="twitter:title"]', "content", isPt ? "Kairos Bar — Dê espaço ao que importa." : "Kairos Bar — Make room for what matters.");
     setMeta('meta[property="og:description"]', "content", isPt
-      ? "Uma dock de produtividade gratuita e de código aberto, com um companheiro interativo. Linux e versão Alpha KB (Standard) para Windows."
-      : "A free, open-source productivity dock with an interactive companion. Linux release and Windows KB (Standard) Alpha preview.");
+      ? "Uma dock de produtividade gratuita e de código aberto, com um companheiro interativo. Linux e Windows suportam as edições KB (Standard) e KBS (Synapse); as versões Windows estão em Alpha."
+      : "A free, open-source productivity dock with an interactive companion. Linux and Windows support KB (Standard) and KBS (Synapse); Windows builds are Alpha.");
     setMeta('meta[name="twitter:description"]', "content", isPt
-      ? "Uma dock de produtividade gratuita e de código aberto, com um companheiro interativo. Linux e versão Alpha KB (Standard) para Windows."
-      : "A free, open-source productivity dock with an interactive companion. Linux release and Windows KB (Standard) Alpha preview.");
+      ? "Uma dock de produtividade gratuita e de código aberto, com um companheiro interativo. Linux e Windows suportam as edições KB (Standard) e KBS (Synapse); as versões Windows estão em Alpha."
+      : "A free, open-source productivity dock with an interactive companion. Linux and Windows support KB (Standard) and KBS (Synapse); Windows builds are Alpha.");
     setMeta('meta[property="og:locale"]', "content", isPt ? "pt_PT" : "en_US");
 
     document.querySelectorAll("[data-set-lang]").forEach(function (btn) {
