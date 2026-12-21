@@ -1,0 +1,465 @@
+<!doctype html>
+<html lang="en" data-lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Kairos Bar — Productivity dock &amp; interactive desktop companion</title>
+  <meta name="description" content="Kairos Bar is a free, open-source desktop productivity dock with an interactive companion called Kai. Available for Linux and as a Windows KB (Standard) Alpha release.">
+  <meta name="theme-color" content="#0D100F">
+  <meta name="color-scheme" content="dark">
+  <link rel="canonical" href="https://telicavelino.github.io/Kairos-Bar/">
+  <link rel="alternate" hreflang="en" href="https://telicavelino.github.io/Kairos-Bar/">
+  <link rel="alternate" hreflang="pt" href="https://telicavelino.github.io/Kairos-Bar/?lang=pt">
+  <link rel="alternate" hreflang="x-default" href="https://telicavelino.github.io/Kairos-Bar/">
+
+  <link rel="icon" href="favicon.ico" sizes="any">
+  <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png">
+  <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
+  <link rel="apple-touch-icon" href="apple-touch-icon.png">
+
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Kairos Bar">
+  <meta property="og:title" content="Kairos Bar — Make room for what matters.">
+  <meta property="og:description" content="A free, open-source productivity dock with an interactive companion. Linux release and Windows KB (Standard) Alpha preview.">
+  <meta property="og:url" content="https://telicavelino.github.io/Kairos-Bar/">
+  <meta property="og:image" content="https://telicavelino.github.io/Kairos-Bar/assets/og-image.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Kairos Bar logo on a dark background">
+  <meta property="og:locale" content="en_US">
+  <meta property="og:locale:alternate" content="pt_PT">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Kairos Bar — Make room for what matters.">
+  <meta name="twitter:description" content="A free, open-source productivity dock with an interactive companion. Linux release and Windows KB (Standard) Alpha preview.">
+  <meta name="twitter:image" content="https://telicavelino.github.io/Kairos-Bar/assets/og-image.png">
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+  <script>document.documentElement.classList.add("js");</script>
+
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "SoftwareApplication",
+    "name": "Kairos Bar",
+    "alternateName": ["KB", "Kairos Bar Standard", "KBS", "Kairos Bar Synapse"],
+    "description": "Kairos Bar is a desktop productivity dock with an interactive companion called Kai. Linux supports the KB and KBS editions; the Windows Alpha release supports KB (Standard) only.",
+    "applicationCategory": "UtilitiesApplication",
+    "applicationSubCategory": "Desktop productivity",
+    "operatingSystem": "Linux, Windows",
+    "softwareVersion": "Linux 1.7.0-beta4; Windows KB 0.1.7a1 (Alpha)",
+    "license": "https://www.gnu.org/licenses/gpl-3.0.html",
+    "url": "https://telicavelino.github.io/Kairos-Bar/",
+    "downloadUrl": "https://github.com/telicavelino/Kairos-Bar/releases",
+    "codeRepository": "https://github.com/telicavelino/Kairos-Bar",
+    "image": "https://telicavelino.github.io/Kairos-Bar/assets/og-image.png",
+    "isAccessibleForFree": true,
+    "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
+    "inLanguage": ["en", "pt"]
+  }
+  </script>
+</head>
+<body>
+  <!--
+    Lucide icon sprite (ISC licence, https://lucide.dev).
+    The module icons below are the exact SVGs bundled with the application
+    (kairos_bar/assets/icons), so each component looks on the site the way it
+    looks in the bar:
+      search, clipboard, music (media), pipette (colour picker), timer, bell (reminders),
+      wrench (tools / calculator), flower (Kairos Flow), notebook-pen (notes), cog (settings),
+      skip-back / play / skip-forward / shuffle / repeat (media controls),
+      image / file / film (Kai file types).
+    The remaining symbols (github, download, external link, check, x, plus, menu, alert, tag)
+    are plain Lucide interface glyphs that have no counterpart in the application.
+  -->
+  <svg xmlns="http://www.w3.org/2000/svg" width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+    <defs>
+      <!-- Application module icons (verbatim from the app) -->
+      <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></symbol>
+      <symbol id="i-clipboard" viewBox="0 0 24 24"><rect width="8" height="4" x="8" y="2" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="M8 12h8M8 16h8"/></symbol>
+      <symbol id="i-music" viewBox="0 0 24 24"><path d="M18 11c0-5-6-6-6-9v15.982C12 19.65 10.6 21 8.876 21c-1.727 0-3.126-1.351-3.126-3.018 0-1.665 1.4-3.016 3.126-3.016S12 16.316 12 17.982"/></symbol>
+      <symbol id="i-pipette" viewBox="0 0 24 24"><path d="m12 9-8.414 8.414A2 2 0 0 0 3 18.828v1.344a2 2 0 0 1-.586 1.414A2 2 0 0 1 3.828 21h1.344a2 2 0 0 0 1.414-.586L15 12"/><path d="m18 9 .4.4a1 1 0 1 1-3 3l-3.8-3.8a1 1 0 1 1 3-3l.4.4 3.4-3.4a1 1 0 1 1 3 3z"/><path d="m2 22 .414-.414"/></symbol>
+      <symbol id="i-timer" viewBox="0 0 24 24"><circle cx="12" cy="14" r="8"/><path d="M12 10v4l2 2M12 2v2M9 2h6M5 5 3 7"/></symbol>
+      <symbol id="i-bell" viewBox="0 0 24 24"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9"/><path d="M10 21h4"/></symbol>
+      <symbol id="i-wrench" viewBox="0 0 24 24"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94z"/></symbol>
+      <symbol id="i-flower" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 16.5A4.5 4.5 0 1 1 7.5 12A4.5 4.5 0 1 1 12 7.5a4.5 4.5 0 1 1 4.5 4.5a4.5 4.5 0 1 1-4.5 4.5m0-9V9m-4.5 3H9m7.5 0H15m-3 4.5V15M8 8l1.88 1.88m4.24 0L16 8m-8 8l1.88-1.88m4.24 0L16 16"/></symbol>
+      <symbol id="i-notes" viewBox="0 0 24 24"><path d="M13.4 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7.4"/><path d="M2 6h4"/><path d="M2 10h4"/><path d="M2 14h4"/><path d="M2 18h4"/><path d="M21.378 5.626a1 1 0 1 0-3.004-3.004l-5.01 5.012a2 2 0 0 0-.506.854l-.837 2.87a.5.5 0 0 0 .62.62l2.87-.837a2 2 0 0 0 .854-.506z"/></symbol>
+      <symbol id="i-cog" viewBox="0 0 24 24"><path d="M11 10.27 7 3.34"/><path d="m11 13.73-4 6.93"/><path d="M12 22v-2"/><path d="M12 2v2"/><path d="M14 12h8"/><path d="m17 20.66-1-1.73"/><path d="m17 3.34-1 1.73"/><path d="M2 12h2"/><path d="m20.66 17-1.73-1"/><path d="m20.66 7-1.73 1"/><path d="m3.34 17 1.73-1"/><path d="m3.34 7 1.73 1"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="12" r="8"/></symbol>
+      <symbol id="i-bible" viewBox="0 0 24 24"><path d="M4 4.5A2.5 2.5 0 0 1 6.5 2H20v18H6.5A2.5 2.5 0 0 1 4 17.5z"/><path d="M4 17.5A2.5 2.5 0 0 1 6.5 15H20M12 5v6m-3-3h6"/></symbol>
+      <symbol id="i-play" viewBox="0 0 24 24"><path d="M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z"/></symbol>
+      <symbol id="i-back" viewBox="0 0 24 24"><path d="M17.971 4.285A2 2 0 0 1 21 6v12a2 2 0 0 1-3.029 1.715l-9.997-5.998a2 2 0 0 1-.003-3.432z"/><path d="M3 20V4"/></symbol>
+      <symbol id="i-fwd" viewBox="0 0 24 24"><path d="M21 4v16"/><path d="M6.029 4.285A2 2 0 0 0 3 6v12a2 2 0 0 0 3.029 1.715l9.997-5.998a2 2 0 0 0 .003-3.432z"/></symbol>
+      <symbol id="i-shuffle" viewBox="0 0 24 24"><path d="m18 14 4 4-4 4"/><path d="m18 2 4 4-4 4"/><path d="M2 18h2.5a5 5 0 0 0 4-2l7-8a5 5 0 0 1 4-2H22"/><path d="M2 6h2.5a5 5 0 0 1 4 2"/><path d="M14 16a5 5 0 0 0 4 2H22"/></symbol>
+      <symbol id="i-repeat" viewBox="0 0 24 24"><path d="m17 2 4 4-4 4"/><path d="M3 11V9a3 3 0 0 1 3-3h15"/><path d="m7 22-4-4 4-4"/><path d="M21 13v2a3 3 0 0 1-3 3H3"/></symbol>
+      <symbol id="i-image" viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="3" rx="2" ry="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/></symbol>
+      <symbol id="i-file" viewBox="0 0 24 24"><path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z"/><path d="M14 2v5a1 1 0 0 0 1 1h5"/></symbol>
+      <symbol id="i-film" viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M7 3v18"/><path d="M3 7.5h4"/><path d="M3 12h18"/><path d="M3 16.5h4"/><path d="M17 3v18"/><path d="M17 7.5h4"/><path d="M17 16.5h4"/></symbol>
+
+      <!-- Interface glyphs (no application counterpart) -->
+      <symbol id="i-github" viewBox="0 0 24 24"><path d="M15 22v-4a4.8 4.8 0 0 0-1-3.5c3 0 6-2 6-5.5.08-1.25-.27-2.48-1-3.5.28-1.15.28-2.35 0-3.5 0 0-1 0-3 1.5-2.64-.5-5.36-.5-8 0C6 2 5 2 5 2c-.3 1.15-.3 2.35 0 3.5A5.403 5.403 0 0 0 4 9c0 3.5 3 5.5 6 5.5-.39.49-.68 1.05-.85 1.65-.17.6-.22 1.23-.15 1.85v4"/><path d="M9 18c-4.51 2-5-2-7-2"/></symbol>
+      <symbol id="i-download" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></symbol>
+      <symbol id="i-ext" viewBox="0 0 24 24"><path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></symbol>
+      <symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol>
+      <symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></symbol>
+      <symbol id="i-plus" viewBox="0 0 24 24"><path d="M5 12h14"/><path d="M12 5v14"/></symbol>
+      <symbol id="i-menu" viewBox="0 0 24 24"><line x1="4" x2="20" y1="12" y2="12"/><line x1="4" x2="20" y1="6" y2="6"/><line x1="4" x2="20" y1="18" y2="18"/></symbol>
+      <symbol id="i-alert" viewBox="0 0 24 24"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/></symbol>
+      <symbol id="i-tag" viewBox="0 0 24 24"><path d="M12.586 2.586A2 2 0 0 0 11.172 2H4a2 2 0 0 0-2 2v7.172a2 2 0 0 0 .586 1.414l8.704 8.704a2.426 2.426 0 0 0 3.42 0l6.58-6.58a2.426 2.426 0 0 0 0-3.42z"/><circle cx="7.5" cy="7.5" r=".5" fill="currentColor"/></symbol>
+    </defs>
+  </svg>
+
+  <a class="skip-link" href="#main" data-i18n="skip">Skip to content</a>
+
+  <header class="site-header" id="top">
+    <div class="header-inner">
+      <a class="brand" href="#top" aria-label="Kairos Bar">
+        <img src="assets/logo-128.png" width="36" height="36" alt="" decoding="async">
+        <span>Kairos Bar</span>
+      </a>
+
+      <nav class="nav" id="nav" aria-label="Primary">
+        <a href="#features" data-i18n="nav.features">Features</a>
+        <a href="#editions" data-i18n="nav.editions">Editions</a>
+        <a href="#platforms" data-i18n="nav.platforms">Platforms</a>
+        <a href="#faq" data-i18n="nav.faq">FAQ</a>
+      </nav>
+
+      <div class="header-actions">
+        <div class="lang" role="group" aria-label="Language" data-i18n-aria="lang.label">
+          <button type="button" class="lang-btn" data-set-lang="en" aria-pressed="true">EN</button>
+          <button type="button" class="lang-btn" data-set-lang="pt" aria-pressed="false">PT</button>
+        </div>
+        <a class="icon-link" href="https://github.com/telicavelino/Kairos-Bar" rel="noopener" aria-label="Kairos Bar on GitHub" data-i18n-aria="gh.label">
+          <svg class="i"><use href="#i-github"/></svg>
+        </a>
+        <button type="button" class="icon-link menu-btn" id="menu-btn" aria-expanded="false" aria-controls="nav" aria-label="Menu" data-i18n-aria="menu.label">
+          <svg class="i"><use href="#i-menu"/></svg>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main id="main">
+    <!-- HERO -->
+    <section class="hero" aria-labelledby="hero-title">
+      <div class="wrap hero-top">
+        <div class="hero-copy reveal">
+          <p class="eyebrow"><span class="dot" aria-hidden="true"></span><span data-i18n="hero.eyebrow">Desktop productivity dock &amp; interactive companion</span></p>
+          <h1 id="hero-title" data-i18n="hero.title">Make room for what matters.</h1>
+          <p class="lead" data-i18n="hero.sub">Your desktop, thoughtfully organised. Meet Kairos Bar — a productivity dock with an interactive companion designed to make everyday computing feel more intentional.</p>
+          <div class="actions">
+            <a class="btn btn-primary" href="#downloads"><svg class="i"><use href="#i-download"/></svg><span data-i18n="hero.cta">Download Kairos Bar</span></a>
+            <a class="btn btn-ghost" href="https://github.com/telicavelino/Kairos-Bar" rel="noopener"><svg class="i"><use href="#i-github"/></svg><span data-i18n="hero.gh">Explore GitHub</span></a>
+          </div>
+          <ul class="meta-row" aria-label="Project facts">
+            <li data-i18n="hero.m1">Linux &amp; Windows</li>
+            <li data-i18n="hero.m2">GPL-3.0-or-later</li>
+            <li data-i18n="hero.m3">Linux 1.7.0 beta 4</li>
+          </ul>
+        </div>
+
+        <div class="hero-kai reveal" aria-hidden="true">
+          <div class="kai" id="kai">
+            <img class="kai-logo" src="assets/logo-256.png" width="256" height="256" alt="Kairos Bar logo" decoding="async">
+          </div>
+        </div>
+      </div>
+
+      <div class="stage reveal">
+        <div class="dock dock-xl" aria-hidden="true"><div class="dock-modules"><span class="dock-module" title="Search"><img class="dock-svg" src="assets/bar-icons/search-symbolic.svg" alt="" loading="lazy" decoding="async"></span><span class="dock-module" title="Clipboard"><img class="dock-svg" src="assets/bar-icons/clipboard-symbolic.svg" alt="" loading="lazy" decoding="async"></span><span class="dock-module" title="Music"><img class="dock-svg" src="assets/bar-icons/music-symbolic.svg" alt="" loading="lazy" decoding="async"></span><span class="dock-color-group" title="Color Visualizer · Color HEX · Color Picker"><span class="dock-swatch" aria-label="Color Visualizer"></span><span class="dock-hex" aria-label="Color HEX">#FFFFFF</span><span class="dock-module" title="Color Picker"><img class="dock-svg" src="assets/bar-icons/kairos-pipette-symbolic.svg" alt="" loading="lazy" decoding="async"></span></span><span class="dock-module" title="Timer"><img class="dock-svg" src="assets/bar-icons/kairos-timer-symbolic.svg" alt="" loading="lazy" decoding="async"></span><span class="dock-module" title="Reminder"><img class="dock-svg" src="assets/bar-icons/bell-symbolic.svg" alt="" loading="lazy" decoding="async"></span><span class="dock-module" title="Tools"><img class="dock-svg" src="assets/bar-icons/wrench-symbolic.svg" alt="" loading="lazy" decoding="async"></span><span class="dock-module" title="Kairos Flow"><img class="dock-svg" src="assets/bar-icons/flower-symbolic.svg" alt="" loading="lazy" decoding="async"></span><span class="dock-module" title="Holy Touch"><img class="dock-svg" src="assets/bar-icons/holy-touch-symbolic.svg" alt="" loading="lazy" decoding="async"></span><span class="dock-module" title="Bible"><img class="dock-svg" src="assets/bar-icons/bible-symbolic.svg" alt="" loading="lazy" decoding="async"></span><span class="dock-module" title="Notes Kai"><img class="dock-svg" src="assets/bar-icons/notebook-pen-symbolic.svg" alt="" loading="lazy" decoding="async"></span></div><img class="kai-eyes-center" src="assets/bar-icons/kai-eyes.svg" alt="" width="64" height="42"><div class="dock-system"><span class="dock-clock" id="dock-clock" aria-label="Data e hora local"></span><span class="dock-module dock-preferences" title="Preferências"><img class="dock-svg" src="assets/bar-icons/cog-symbolic.svg" alt="" loading="lazy" decoding="async"></span></div></div>
+        <p class="caption" data-i18n="hero.caption">Illustration of the bar and Kai. Not a screenshot.</p>
+      </div>
+
+      <!-- Explore the bar: each icon is the one the application uses for that module -->
+      <nav class="wrap rail reveal" aria-label="Modules" data-i18n-aria="rail.label">
+        <a class="rail-item" href="#tools"><span class="rail-icon"><svg class="i i-lg"><use href="#i-search"/></svg></span><span data-i18n="rail.search">Search</span></a>
+        <a class="rail-item" href="#tools"><span class="rail-icon"><svg class="i i-lg"><use href="#i-clipboard"/></svg></span><span data-i18n="rail.clipboard">Clipboard</span></a>
+        <a class="rail-item" href="#media"><span class="rail-icon"><svg class="i i-lg"><use href="#i-music"/></svg></span><span data-i18n="rail.media">Media</span></a>
+        <a class="rail-item" href="#tools"><span class="rail-icon"><svg class="i i-lg"><use href="#i-pipette"/></svg></span><span data-i18n="rail.color">Colour picker</span></a>
+        <a class="rail-item" href="#tools"><span class="rail-icon"><svg class="i i-lg"><use href="#i-timer"/></svg></span><span data-i18n="rail.timer">Timer</span></a>
+        <a class="rail-item" href="#tools"><span class="rail-icon"><svg class="i i-lg"><use href="#i-bell"/></svg></span><span data-i18n="rail.reminders">Reminders</span></a>
+        <a class="rail-item" href="#tools"><span class="rail-icon"><svg class="i i-lg"><use href="#i-notes"/></svg></span><span data-i18n="rail.notes">Notes</span></a>
+        <a class="rail-item" href="#tools"><span class="rail-icon"><svg class="i i-lg"><use href="#i-wrench"/></svg></span><span data-i18n="rail.tools">Tools</span></a>
+        <a class="rail-item" href="#flow"><span class="rail-icon"><svg class="i i-lg"><use href="#i-flower"/></svg></span><span data-i18n="rail.flow">Flow</span></a>
+      </nav>
+    </section>
+
+    <!-- FEATURES -->
+    <section class="section" id="features" aria-labelledby="features-title">
+      <div class="wrap">
+        <header class="split-head reveal">
+          <div>
+            <p class="eyebrow" data-i18n="features.eyebrow">Features</p>
+            <h2 id="features-title" data-i18n="features.title">Everything within reach, nothing in the way.</h2>
+          </div>
+          <p class="lead" data-i18n="features.sub">A GTK 4 bar that sits at the edge of your screen and brings the small tools of a working day into one place.</p>
+        </header>
+      </div>
+
+      <!-- 1 · Dock — full-width panel -->
+      <div class="wrap">
+        <article class="showcase showcase-dock reveal">
+          <div class="showcase-copy">
+            <h3 data-i18n="f.dock.t">Productivity Dock</h3>
+            <p data-i18n="f.dock.d">A bar that reserves only the space it needs. Choose its position, height, icon size and length, set the background colour and opacity, and optionally blend it with GNOME through Blur my Shell.</p>
+          </div>
+          <div class="bars" aria-hidden="true">
+            <div class="bar bar-1"><div class="bar-modules"><span class="dock-module" title="Search"><img class="dock-svg" src="assets/bar-icons/showcase-sharp/search-symbolic.svg" alt="" loading="lazy" decoding="async"></span><span class="dock-module" title="Clipboard"><img class="dock-svg" src="assets/bar-icons/showcase-sharp/clipboard-symbolic.svg" alt="" loading="lazy" decoding="async"></span><span class="dock-module" title="Music"><img class="dock-svg" src="assets/bar-icons/showcase-sharp/music-symbolic.svg" alt="" loading="lazy" decoding="async"></span><span class="dock-color-group" title="Color Visualizer · Color HEX · Color Picker"><span class="dock-swatch" aria-label="Color Visualizer"></span><span class="dock-hex" aria-label="Color HEX">#FFFFFF</span><span class="dock-module" title="Color Picker"><img class="dock-svg" src="assets/bar-icons/showcase-sharp/kairos-pipette-symbolic.svg" alt="" loading="lazy" decoding="async"></span></span><span class="dock-module" title="Timer"><img class="dock-svg" src="assets/bar-icons/showcase-sharp/kairos-timer-symbolic.svg" alt="" loading="lazy" decoding="async"></span><span class="dock-module" title="Reminder"><img class="dock-svg" src="assets/bar-icons/showcase-sharp/bell-symbolic.svg" alt="" loading="lazy" decoding="async"></span><span class="dock-module" title="Tools"><img class="dock-svg" src="assets/bar-icons/showcase-sharp/wrench-symbolic.svg" alt="" loading="lazy" decoding="async"></span><span class="dock-module" title="Kairos Flow"><img class="dock-svg" src="assets/bar-icons/showcase-sharp/flower-symbolic.svg" alt="" loading="lazy" decoding="async"></span><span class="dock-module" title="Holy Touch"><img class="dock-svg" src="assets/bar-icons/showcase-sharp/holy-touch-symbolic.svg" alt="" loading="lazy" decoding="async"></span><span class="dock-module" title="Bible"><img class="dock-svg" src="assets/bar-icons/showcase-sharp/bible-symbolic.svg" alt="" loading="lazy" decoding="async"></span><span class="dock-module" title="Notes Kai"><img class="dock-svg" src="assets/bar-icons/showcase-sharp/notebook-pen-symbolic.svg" alt="" loading="lazy" decoding="async"></span></div><img class="kai-eyes-center" src="assets/bar-icons/kai-eyes.svg" alt="" width="64" height="42"><div class="bar-system"><span class="dock-clock" aria-label="Data e hora local"></span><span class="dock-module dock-preferences" title="Preferências"><img class="dock-svg" src="assets/bar-icons/showcase-sharp/cog-symbolic.svg" alt="" loading="lazy" decoding="async"></span></div></div>
+            <div class="bar bar-2"><div class="bar-modules"><span class="dock-module" title="Search"><img class="dock-svg" src="assets/bar-icons/showcase-sharp/search-symbolic.svg" alt="" loading="lazy" decoding="async"></span><span class="dock-module" title="Clipboard"><img class="dock-svg" src="assets/bar-icons/showcase-sharp/clipboard-symbolic.svg" alt="" loading="lazy" decoding="async"></span><span class="dock-module" title="Music"><img class="dock-svg" src="assets/bar-icons/showcase-sharp/music-symbolic.svg" alt="" loading="lazy" decoding="async"></span><span class="dock-color-group" title="Color Visualizer · Color HEX · Color Picker"><span class="dock-swatch" aria-label="Color Visualizer"></span><span class="dock-hex" aria-label="Color HEX">#FFFFFF</span><span class="dock-module" title="Color Picker"><img class="dock-svg" src="assets/bar-icons/showcase-sharp/kairos-pipette-symbolic.svg" alt="" loading="lazy" decoding="async"></span></span><span class="dock-module" title="Timer"><img class="dock-svg" src="assets/bar-icons/showcase-sharp/kairos-timer-symbolic.svg" alt="" loading="lazy" decoding="async"></span><span class="dock-module" title="Reminder"><img class="dock-svg" src="assets/bar-icons/showcase-sharp/bell-symbolic.svg" alt="" loading="lazy" decoding="async"></span><span class="dock-module" title="Tools"><img class="dock-svg" src="assets/bar-icons/showcase-sharp/wrench-symbolic.svg" alt="" loading="lazy" decoding="async"></span><span class="dock-module" title="Kairos Flow"><img class="dock-svg" src="assets/bar-icons/showcase-sharp/flower-symbolic.svg" alt="" loading="lazy" decoding="async"></span><span class="dock-module" title="Holy Touch"><img class="dock-svg" src="assets/bar-icons/showcase-sharp/holy-touch-symbolic.svg" alt="" loading="lazy" decoding="async"></span><span class="dock-module" title="Bible"><img class="dock-svg" src="assets/bar-icons/showcase-sharp/bible-symbolic.svg" alt="" loading="lazy" decoding="async"></span><span class="dock-module" title="Notes Kai"><img class="dock-svg" src="assets/bar-icons/showcase-sharp/notebook-pen-symbolic.svg" alt="" loading="lazy" decoding="async"></span></div><img class="kai-eyes-center" src="assets/bar-icons/kai-eyes.svg" alt="" width="64" height="42"><div class="bar-system"><span class="dock-clock" aria-label="Data e hora local"></span><span class="dock-module dock-preferences" title="Preferências"><img class="dock-svg" src="assets/bar-icons/showcase-sharp/cog-symbolic.svg" alt="" loading="lazy" decoding="async"></span></div></div>
+            <div class="bar bar-3"><div class="bar-modules"><span class="dock-module" title="Search"><img class="dock-svg" src="assets/bar-icons/showcase-sharp/search-symbolic.svg" alt="" loading="lazy" decoding="async"></span><span class="dock-module" title="Clipboard"><img class="dock-svg" src="assets/bar-icons/showcase-sharp/clipboard-symbolic.svg" alt="" loading="lazy" decoding="async"></span><span class="dock-module" title="Music"><img class="dock-svg" src="assets/bar-icons/showcase-sharp/music-symbolic.svg" alt="" loading="lazy" decoding="async"></span><span class="dock-color-group" title="Color Visualizer · Color HEX · Color Picker"><span class="dock-swatch" aria-label="Color Visualizer"></span><span class="dock-hex" aria-label="Color HEX">#FFFFFF</span><span class="dock-module" title="Color Picker"><img class="dock-svg" src="assets/bar-icons/showcase-sharp/kairos-pipette-symbolic.svg" alt="" loading="lazy" decoding="async"></span></span><span class="dock-module" title="Timer"><img class="dock-svg" src="assets/bar-icons/showcase-sharp/kairos-timer-symbolic.svg" alt="" loading="lazy" decoding="async"></span><span class="dock-module" title="Reminder"><img class="dock-svg" src="assets/bar-icons/showcase-sharp/bell-symbolic.svg" alt="" loading="lazy" decoding="async"></span><span class="dock-module" title="Tools"><img class="dock-svg" src="assets/bar-icons/showcase-sharp/wrench-symbolic.svg" alt="" loading="lazy" decoding="async"></span><span class="dock-module" title="Kairos Flow"><img class="dock-svg" src="assets/bar-icons/showcase-sharp/flower-symbolic.svg" alt="" loading="lazy" decoding="async"></span><span class="dock-module" title="Holy Touch"><img class="dock-svg" src="assets/bar-icons/showcase-sharp/holy-touch-symbolic.svg" alt="" loading="lazy" decoding="async"></span><span class="dock-module" title="Bible"><img class="dock-svg" src="assets/bar-icons/showcase-sharp/bible-symbolic.svg" alt="" loading="lazy" decoding="async"></span><span class="dock-module" title="Notes Kai"><img class="dock-svg" src="assets/bar-icons/showcase-sharp/notebook-pen-symbolic.svg" alt="" loading="lazy" decoding="async"></span></div><img class="kai-eyes-center" src="assets/bar-icons/kai-eyes.svg" alt="" width="64" height="42"><div class="bar-system"><span class="dock-clock" aria-label="Data e hora local"></span><span class="dock-module dock-preferences" title="Preferências"><img class="dock-svg" src="assets/bar-icons/showcase-sharp/cog-symbolic.svg" alt="" loading="lazy" decoding="async"></span></div></div>
+          </div>
+        </article>
+      </div>
+
+      <!-- 2 · Kai — open composition, visual left -->
+      <div class="wrap">
+        <article class="duo duo-kai">
+          <div class="kai-orbit reveal" aria-hidden="true">
+            <span class="orbit-glow"></span>
+            <img class="orbit-logo" src="assets/logo-256.png" width="256" height="256" alt="Kairos Bar companion illustration" loading="lazy" decoding="async">
+            <span class="orbit-chip o1"><svg class="i"><use href="#i-image"/></svg></span>
+            <span class="orbit-chip o2"><svg class="i"><use href="#i-file"/></svg></span>
+            <span class="orbit-chip o3"><svg class="i"><use href="#i-film"/></svg></span>
+          </div>
+          <div class="duo-copy reveal">
+            <h3 class="display" data-i18n="f.kai.t">Kai — Interactive Desktop Companion</h3>
+            <p data-i18n="f.kai.d">A small companion with expressions and moods. Pet Kai, drag Kai around the free area of the bar, or drop files on Kai to convert them.</p>
+          </div>
+        </article>
+      </div>
+
+      <!-- 3 · Quick actions & utilities — full-width, hairline index -->
+      <div class="band" id="tools">
+        <div class="wrap">
+          <header class="split-head split-head-sm reveal">
+            <h3 class="display" data-i18n="f.qa.t">Quick Actions &amp; Utilities</h3>
+            <p class="lead" data-i18n="f.qa.d">Everyday tools one click away.</p>
+          </header>
+          <ul class="index">
+            <li class="reveal"><span class="ix-icon"><svg class="i i-lg"><use href="#i-search"/></svg></span><span data-i18n="f.qa.c1">App &amp; file search</span></li>
+            <li class="reveal"><span class="ix-icon"><svg class="i i-lg"><use href="#i-clipboard"/></svg></span><span data-i18n="f.qa.c2">Clipboard history</span></li>
+            <li class="reveal"><span class="ix-icon"><svg class="i i-lg"><use href="#i-pipette"/></svg></span><span data-i18n="f.qa.c3">Colour picker</span></li>
+            <li class="reveal"><span class="ix-icon"><svg class="i i-lg"><use href="#i-timer"/></svg></span><span data-i18n="f.qa.c4">Timer &amp; Pomodoro</span></li>
+            <li class="reveal"><span class="ix-icon"><svg class="i i-lg"><use href="#i-bell"/></svg></span><span data-i18n="f.qa.c5">Reminders</span></li>
+            <li class="reveal"><span class="ix-icon"><svg class="i i-lg"><use href="#i-notes"/></svg></span><span data-i18n="f.qa.c6">Notes</span></li>
+            <li class="reveal"><span class="ix-icon"><svg class="i i-lg"><use href="#i-wrench"/></svg></span><span data-i18n="f.qa.c7">Calculator</span></li>
+            <li class="reveal"><span class="ix-icon ix-kai"><img src="assets/kai-eyes.svg" width="32" height="32" alt="" loading="lazy" decoding="async"></span><span data-i18n="f.qa.c8">File conversion</span></li>
+          </ul>
+        </div>
+      </div>
+
+      <!-- 4 · Media — full-width panel -->
+      <div class="wrap" id="media">
+        <article class="showcase showcase-media reveal">
+          <div class="showcase-copy">
+            <h3 data-i18n="f.media.t">Media Controls</h3>
+            <p data-i18n="f.media.d">Control the player that is already running — previous, play and pause, next — with album artwork, through the standard MPRIS interface.</p>
+          </div>
+          <div class="player" aria-hidden="true">
+            <div class="cover"><svg class="i i-xl"><use href="#i-music"/></svg></div>
+            <div class="transport">
+              <span class="t-btn"><svg class="i"><use href="#i-shuffle"/></svg></span>
+              <span class="t-btn"><svg class="i i-md"><use href="#i-back"/></svg></span>
+              <span class="t-btn t-play"><svg class="i i-lg"><use href="#i-play"/></svg></span>
+              <span class="t-btn"><svg class="i i-md"><use href="#i-fwd"/></svg></span>
+              <span class="t-btn"><svg class="i"><use href="#i-repeat"/></svg></span>
+            </div>
+          </div>
+        </article>
+      </div>
+
+      <!-- 5 · Flow — typographic, left-aligned -->
+      <div class="wrap" id="flow">
+        <article class="duo duo-flow">
+          <div class="duo-copy reveal">
+            <span class="tile"><svg class="i i-lg"><use href="#i-flower"/></svg></span>
+            <h3 class="display" data-i18n="f.flow.t">Kairos Flow — Profiles</h3>
+            <p data-i18n="f.flow.d">Switch the set of modules on the bar to match what you are doing. Apply a profile manually, or enable optional suggestions based on the active window (X11).</p>
+          </div>
+          <ul class="profiles reveal">
+            <li>Developer</li>
+            <li>Study</li>
+            <li>Creative</li>
+            <li>Gaming</li>
+          </ul>
+        </article>
+      </div>
+
+      <!-- 6 · Customisation — slim band -->
+      <div class="wrap">
+        <article class="slim reveal">
+          <span class="tile"><svg class="i i-lg"><use href="#i-cog"/></svg></span>
+          <h3 data-i18n="f.cust.t">Customisation &amp; Preferences</h3>
+          <p data-i18n="f.cust.d">Settings apply live and persist between sessions. Data and configuration follow the standard XDG folders, so nothing is hidden in odd places.</p>
+        </article>
+      </div>
+    </section>
+
+    <!-- SYNAPSE — full-bleed -->
+    <section class="synapse" aria-labelledby="synapse-title">
+      <div class="wrap synapse-grid">
+        <div class="synapse-copy reveal">
+          <p class="eyebrow"><span class="badge" data-i18n="badge.kbs">KBS only</span></p>
+          <h2 id="synapse-title" data-i18n="f.syn.t">Synapse — Local AI Conversation</h2>
+          <p class="lead" data-i18n="f.syn.d">Talk to Kai through a conversation layer driven by a language model that runs locally on your machine. Available only in the Synapse edition on Linux.</p>
+          <p class="synapse-note"><svg class="i"><use href="#i-alert"/></svg><span data-i18n="f.syn.n">Synapse is currently available on Linux only. It is not included in the Windows Alpha release.</span></p>
+        </div>
+        <div class="synapse-mark reveal" aria-hidden="true">KBS</div>
+      </div>
+    </section>
+
+    <!-- EDITIONS -->
+    <section class="section" id="editions" aria-labelledby="editions-title">
+      <div class="wrap">
+        <header class="split-head reveal">
+          <div>
+            <p class="eyebrow" data-i18n="ed.eyebrow">Editions</p>
+            <h2 id="editions-title" data-i18n="ed.title">Two editions. One difference.</h2>
+          </div>
+          <p class="lead" data-i18n="ed.sub">Synapse is the only thing that separates them. Everything else is shared.</p>
+        </header>
+
+        <div class="editions">
+          <article class="edition edition-kb reveal">
+            <p class="edition-code">KB</p>
+            <h3 data-i18n="ed.kb.t">Kairos Bar Standard</h3>
+            <p class="muted" data-i18n="ed.kb.d">The core experience: the productivity dock and Kai.</p>
+            <ul class="checklist">
+              <li><svg class="i"><use href="#i-check"/></svg><span data-i18n="ed.kb.l1">Productivity dock</span></li>
+              <li><svg class="i"><use href="#i-check"/></svg><span data-i18n="ed.kb.l2">Kai companion</span></li>
+              <li><svg class="i"><use href="#i-check"/></svg><span data-i18n="ed.kb.l3">Modules and tools</span></li>
+              <li class="off"><svg class="i"><use href="#i-x"/></svg><span data-i18n="ed.kb.l4">No Synapse</span></li>
+            </ul>
+          </article>
+
+          <article class="edition edition-kbs reveal">
+            <p class="edition-code">KBS</p>
+            <h3 data-i18n="ed.kbs.t">Kairos Bar Synapse</h3>
+            <p class="muted" data-i18n="ed.kbs.d">Everything in KB, plus a conversation layer.</p>
+            <ul class="checklist">
+              <li><svg class="i"><use href="#i-check"/></svg><span data-i18n="ed.kbs.l1">Everything in KB</span></li>
+              <li><svg class="i"><use href="#i-check"/></svg><span data-i18n="ed.kbs.l2">Synapse conversation</span></li>
+              <li><svg class="i"><use href="#i-check"/></svg><span data-i18n="ed.kbs.l3">Language model running locally</span></li>
+              <li class="note"><svg class="i"><use href="#i-alert"/></svg><span data-i18n="ed.kbs.l4">Needs additional resources and setup</span></li>
+            </ul>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- PLATFORMS -->
+    <section class="section section-tight" id="platforms" aria-labelledby="platforms-title">
+      <div class="wrap">
+        <header class="split-head reveal">
+          <div>
+            <p class="eyebrow" data-i18n="pl.eyebrow">Platforms</p>
+            <h2 id="platforms-title" data-i18n="pl.title">Linux stable. Windows in Alpha.</h2>
+          </div>
+          <p class="lead" data-i18n="pl.sub">We would rather tell you exactly where things stand than promise more than has been tested.</p>
+        </header>
+
+        <div class="platforms">
+          <article class="platform platform-linux reveal">
+            <h3 class="display-os">Linux <span class="badge" data-i18n="pl.linux.badge">Main platform</span></h3>
+            <p class="plat-lead" data-i18n="pl.linux.d">Releases are published as DEB packages for Ubuntu Noble (24.04) and compatible derivatives.</p>
+            <p class="muted" data-i18n="pl.linux.n">The dock relies on window-manager features that differ between desktops. It is designed for X11 sessions; behaviour on Wayland depends on the compositor, and GNOME on Wayland uses XWayland when it is available. Validation is still ongoing, so support across distributions is not guaranteed.</p>
+            <a class="link" href="https://github.com/telicavelino/Kairos-Bar/blob/main/docs/compatibility-matrix.md" rel="noopener"><span data-i18n="pl.linux.link">Read the compatibility notes</span><svg class="i"><use href="#i-ext"/></svg></a>
+          </article>
+
+          <article class="platform platform-win reveal">
+            <h3 class="display-os">Windows <span class="badge badge-warn" data-i18n="pl.win.badge">Alpha</span></h3>
+            <p class="plat-lead" data-i18n="pl.win.d">The Windows version is in Alpha and supports the Standard (KB) edition only. Synapse (KBS) is not available on Windows. Some features may be incomplete or unstable.</p>
+            <p class="muted" data-i18n="pl.win.n">Validation is still limited, so expect rough edges and treat it as a preview for testing and feedback.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- DOWNLOADS — full-bleed band -->
+    <section class="downloads-band" id="downloads" aria-labelledby="downloads-title">
+      <div class="wrap dl-grid">
+        <header class="reveal">
+          <p class="eyebrow" data-i18n="dl.eyebrow">Downloads</p>
+          <h2 id="downloads-title" data-i18n="dl.title">Get Kairos Bar</h2>
+          <p class="lead" data-i18n="dl.sub">Downloads are hosted on GitHub Releases. Pick the build for your system.</p>
+          <a class="link all-releases" href="https://github.com/telicavelino/Kairos-Bar/releases" rel="noopener"><svg class="i"><use href="#i-tag"/></svg><span data-i18n="dl.all">See all releases</span></a>
+        </header>
+
+        <div class="downloads">
+          <div class="dl-row dl-primary reveal">
+            <div>
+              <h3>Linux</h3>
+              <p class="muted"><span data-i18n="dl.linux.v">Version</span> 1.7.0-beta4 · <span data-i18n="dl.linux.d">DEB for Ubuntu Noble</span></p>
+            </div>
+            <a class="btn btn-primary" href="https://github.com/telicavelino/Kairos-Bar/releases/tag/v1.7.0-beta4" rel="noopener"><svg class="i"><use href="#i-download"/></svg><span data-i18n="dl.linux.cta">Download for Linux</span></a>
+          </div>
+          <div class="dl-row reveal">
+            <div>
+              <h3>Windows <span class="badge badge-warn" data-i18n="pl.win.badge">Alpha</span></h3>
+              <p class="muted"><span data-i18n="dl.linux.v">Version</span> 0.1.7a1 · <span data-i18n="dl.win.d">KB only · Alpha</span></p>
+            </div>
+            <a class="btn btn-ghost" href="https://github.com/telicavelino/Kairos-Bar/releases/tag/v0.1.7a1" rel="noopener"><svg class="i"><use href="#i-download"/></svg><span data-i18n="dl.win.cta">Download for Windows</span></a>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- FAQ -->
+    <section class="section" id="faq" aria-labelledby="faq-title">
+      <div class="wrap faq-grid">
+        <header class="faq-head reveal">
+          <p class="eyebrow" data-i18n="faq.eyebrow">FAQ</p>
+          <h2 id="faq-title" data-i18n="faq.title">Questions, answered.</h2>
+        </header>
+
+        <div class="faq reveal">
+          <details>
+            <summary><span data-i18n="faq.q1">What is Kairos Bar?</span><svg class="i"><use href="#i-plus"/></svg></summary>
+            <p data-i18n="faq.a1">Kairos Bar is a desktop productivity dock with an interactive companion called Kai. It brings media controls, clipboard history, a timer, notes, search and other small tools into one bar, and lets you adapt it to the way you work.</p>
+          </details>
+          <details>
+            <summary><span data-i18n="faq.q2">What is the difference between KB and KBS?</span><svg class="i"><use href="#i-plus"/></svg></summary>
+            <p data-i18n="faq.a2">KB (Standard) is the core experience: the dock, Kai and the tools. KBS (Synapse) includes all of that and adds Synapse, a conversation layer driven by a language model running locally. KBS needs additional resources and setup.</p>
+          </details>
+          <details>
+            <summary><span data-i18n="faq.q3">Does Synapse run locally?</span><svg class="i"><use href="#i-plus"/></svg></summary>
+            <p data-i18n="faq.a3">Yes. Synapse is built around a language model executed on your own machine. It is only part of the KBS edition.</p>
+          </details>
+          <details>
+            <summary><span data-i18n="faq.q4">Which operating systems are supported?</span><svg class="i"><use href="#i-plus"/></svg></summary>
+            <p data-i18n="faq.a4">Linux is the main platform, with DEB releases for Ubuntu Noble. A Windows Alpha preview is also available for the Standard (KB) edition only. Synapse (KBS) is not available on Windows. Features may be incomplete or unstable while compatibility is still being validated.</p>
+          </details>
+          <details>
+            <summary><span data-i18n="faq.q5">Is Kairos Bar open source?</span><svg class="i"><use href="#i-plus"/></svg></summary>
+            <p data-i18n="faq.a5">Yes. It is released under the GNU General Public License, version 3 or later (GPL-3.0-or-later), and the source code is on GitHub.</p>
+          </details>
+          <details>
+            <summary><span data-i18n="faq.q6">How can I report a bug?</span><svg class="i"><use href="#i-plus"/></svg></summary>
+            <p><span data-i18n="faq.a6">Open an issue on GitHub and include your operating system, desktop environment, session type (X11 or Wayland) and the Kairos Bar version.</span> <a class="link inline" href="https://github.com/telicavelino/Kairos-Bar/issues" rel="noopener" data-i18n="faq.a6l">Open GitHub Issues</a></p>
+          </details>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap footer-inner">
+      <a class="brand" href="#top" aria-label="Kairos Bar">
+        <img src="assets/logo-128.png" width="32" height="32" alt="" loading="lazy" decoding="async">
+        <span>Kairos Bar</span>
+      </a>
+      <nav class="footer-nav" aria-label="Footer">
+        <a href="https://github.com/telicavelino/Kairos-Bar" rel="noopener">GitHub</a>
+        <a href="https://github.com/telicavelino/Kairos-Bar/releases" rel="noopener" data-i18n="ft.releases">Releases</a>
+        <a href="https://github.com/telicavelino/Kairos-Bar/issues" rel="noopener" data-i18n="ft.issues">Issues</a>
+        <a href="https://github.com/telicavelino/Kairos-Bar/blob/main/LICENSE" rel="noopener" data-i18n="ft.license">License</a>
+      </nav>
+      <p class="muted small">© 2026 Kairos Bar · GPL-3.0-or-later</p>
+    </div>
+  </footer>
+
+  <script src="script.js" defer></script>
+</body>
+</html>
